@@ -1,0 +1,40 @@
+from datetime import date
+
+from django.db import models
+from django.utils import timezone
+
+
+class Client(models.Model):
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=30)
+    email = models.EmailField(blank=True)
+
+    document_type = models.CharField(max_length=50)
+    document_number = models.CharField(max_length=50)
+
+    driving_license_number = models.CharField(max_length=50)
+    driving_license_expires_on = models.DateField()
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("document_type", "document_number"),
+                name="client_doc_type_number_uniq",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def has_valid_license(self, on_date: date | None = None) -> bool:
+        if on_date is None:
+            on_date = timezone.localdate()
+
+        return self.driving_license_expires_on >= on_date
+
+    def __str__(self):
+        return f"{self.last_name} {self.first_name}"
