@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.db import models
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 
@@ -21,10 +22,27 @@ class Client(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=("document_type", "document_number"),
+                Lower("document_type"),
+                Lower("document_number"),
                 name="client_doc_type_number_uniq",
             ),
         ]
+
+    def clean(self):
+        super().clean()
+
+        for field_name in (
+            "first_name",
+            "last_name",
+            "phone",
+            "email",
+            "document_type",
+            "document_number",
+            "driving_license_number",
+        ):
+            value = getattr(self, field_name)
+            if isinstance(value, str):
+                setattr(self, field_name, value.strip())
 
     def save(self, *args, **kwargs):
         self.full_clean()

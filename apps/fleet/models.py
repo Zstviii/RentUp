@@ -101,6 +101,10 @@ class Vehicle(models.Model):
                 condition=(models.Q(fuel_level__gte=0) & models.Q(fuel_level__lte=100)),
                 name="vehicle_fuel_range",
             ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=("ready", "maintenance", "archived")),
+                name="vehicle_status_valid",
+            ),
         ]
 
     def clean(self):

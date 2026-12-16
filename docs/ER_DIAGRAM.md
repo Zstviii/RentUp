@@ -1,0 +1,123 @@
+# ER-диаграмма RentUp
+
+Диаграмма отражает текущие Django-модели и связи, создаваемые миграциями проекта.
+
+```mermaid
+erDiagram
+    CLIENT ||--o{ RENTAL_CONTRACT : signs
+    TARIFF ||--o{ VEHICLE : assigned_to
+    VEHICLE ||--o{ RENTAL_CONTRACT : reserved_for
+    TARIFF ||--o{ RENTAL_CONTRACT : price_snapshot
+    RENTAL_CONTRACT ||--o| RENTAL_ISSUE : has_issue
+    RENTAL_CONTRACT ||--o| RENTAL_RETURN : has_return
+    RENTAL_CONTRACT ||--o{ CONTRACT_SERVICE : includes
+    ADDITIONAL_SERVICE ||--o{ CONTRACT_SERVICE : selected_as
+    RENTAL_CONTRACT ||--o{ CONTRACT_CHARGE : has_charge
+    CONTRACT_SERVICE o|--o{ CONTRACT_CHARGE : charged_as
+    RENTAL_CONTRACT ||--o{ CONTRACT_EVENT : records
+
+    CLIENT {
+        bigint id PK
+        varchar first_name
+        varchar last_name
+        varchar phone
+        varchar email
+        varchar document_type
+        varchar document_number
+        varchar driving_license_number
+        date driving_license_expires_on
+        timestamptz created_at
+    }
+
+    TARIFF {
+        bigint id PK
+        varchar name
+        varchar vehicle_class
+        decimal daily_rate
+        decimal hourly_rate
+        decimal late_fee_per_hour
+        decimal fuel_fee_per_percent
+        boolean is_active
+    }
+
+    VEHICLE {
+        bigint id PK
+        varchar registration_number UK
+        varchar vin UK
+        varchar make
+        varchar model
+        varchar vehicle_class
+        bigint tariff_id FK
+        integer mileage
+        decimal fuel_level
+        varchar status
+    }
+
+    RENTAL_CONTRACT {
+        bigint id PK
+        bigint client_id FK
+        bigint vehicle_id FK
+        bigint tariff_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        varchar status
+        decimal deposit
+        decimal discount_amount
+        decimal estimated_amount
+    }
+
+    ADDITIONAL_SERVICE {
+        bigint id PK
+        varchar name UK
+        varchar billing_type
+        decimal price
+        boolean is_active
+    }
+
+    CONTRACT_SERVICE {
+        bigint id PK
+        bigint contract_id FK
+        bigint service_id FK
+        varchar service_name
+        decimal quantity
+        decimal unit_price
+        decimal total_amount
+    }
+
+    CONTRACT_CHARGE {
+        bigint id PK
+        bigint contract_id FK
+        bigint contract_service_id FK
+        varchar charge_type
+        decimal quantity
+        decimal unit_price
+        decimal amount
+    }
+
+    RENTAL_ISSUE {
+        bigint id PK
+        bigint contract_id FK, UK
+        timestamptz issued_at
+        integer mileage_at_issue
+        decimal fuel_level_at_issue
+    }
+
+    RENTAL_RETURN {
+        bigint id PK
+        bigint contract_id FK, UK
+        timestamptz returned_at
+        integer mileage_at_return
+        decimal fuel_level_at_return
+        decimal final_amount
+    }
+
+    CONTRACT_EVENT {
+        bigint id PK
+        bigint contract_id FK
+        varchar event_type
+        text description
+        timestamptz created_at
+    }
+```
+
+В базе также действуют ограничения на уникальность документов клиента без учёта регистра, уникальность VIN и государственного номера, допустимые статусы автомобиля и договора, диапазон уровня топлива, положительную длительность договора и отсутствие пересечений подтверждённых и действующих аренд одного автомобиля. Связи, используемые историей договоров, защищены от удаления через `PROTECT`.

@@ -1,6 +1,63 @@
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Q
+
 from apps.fleet.models import Tariff, Vehicle
+
+
+def _required_text(value, *, field_name):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"Укажите {field_name}.")
+    return value.strip()
+
+
+def _validate_vehicle_id(vehicle_id):
+    if type(vehicle_id) is not int or vehicle_id <= 0:
+        raise ValueError("Укажите корректный id автомобиля.")
+
+
+def _get_vehicle_or_raise(vehicle_id, *, lock=False):
+    _validate_vehicle_id(vehicle_id)
+    vehicles = Vehicle.objects.select_related("tariff")
+    if lock:
+        vehicles = vehicles.select_for_update()
+
+    try:
+        return vehicles.get(pk=vehicle_id)
+    except Vehicle.DoesNotExist:
+        raise Vehicle.DoesNotExist(
+            f"Автомобиль с id={vehicle_id} не найден."
+        ) from None
+
+
+def _get_tariff_or_raise(tariff_id):
+    try:
+        return Tariff.objects.get(pk=tariff_id)
+    except Tariff.DoesNotExist:
+        raise Tariff.DoesNotExist(f"Тариф с id={tariff_id} не найден.") from None
+
+
+def _validate_vehicle_status(vehicle, status):
+    valid_statuses = {value for value, _ in Vehicle.Status.choices}
+    if not isinstance(status, str) or status not in valid_statuses:
+        raise ValueError(f"Неизвестное состояние автомобиля: {status}")
+
+    if status == Vehicle.Status.ARCHIVED:
+        has_active_contract = vehicle.contracts.filter(
+            status__in=("confirmed", "in_rent")
+        ).exists()
+        if has_active_contract:
+            raise ValidationError(
+                "Нельзя архивировать автомобиль с действующим договором."
+            )
+
+    if status == Vehicle.Status.READY and not vehicle.is_ready_for_new_contract():
+        raise ValidationError(
+            "Автомобиль можно подготовить к аренде только с активным тарифом "
+            "подходящего класса."
+        )
 
 
 def create_tariff(
@@ -12,15 +69,12 @@ def create_tariff(
     late_fee_per_hour=Decimal("0.00"),
     fuel_fee_per_percent=Decimal("0.00"),
 ):
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError("Укажите название тарифа.")
-
-    if not isinstance(vehicle_class, str) or not vehicle_class.strip():
-        raise ValueError("Укажите класс автомобиля для тарифа.")
-
     return Tariff.objects.create(
-        name=name.strip(),
-        vehicle_class=vehicle_class.strip(),
+        name=_required_text(name, field_name="название тарифа"),
+        vehicle_class=_required_text(
+            vehicle_class,
+            field_name="класс автомобиля для тарифа",
+        ),
         daily_rate=daily_rate,
         hourly_rate=hourly_rate,
         late_fee_per_hour=late_fee_per_hour,
@@ -28,40 +82,145 @@ def create_tariff(
     )
 
 
-def find_vehicles(*, vehicle_class=None, status=None):
+def create_vehicle(
+    *,
+    registration_number,
+    vin,
+    make,
+    model,
+    vehicle_class,
+    tariff_id,
+    mileage=0,
+    fuel_level=Decimal("100.00"),
+    status=Vehicle.Status.READY,
+):
+    if type(tariff_id) is not int or tariff_id <= 0:
+        raise ValueError("Укажите корректный id тарифа.")
+
+    tariff = _get_tariff_or_raise(tariff_id)
+    vehicle = Vehicle(
+        registration_number=_required_text(
+            registration_number,
+            field_name="государственный номер",
+        ),
+        vin=_required_text(vin, field_name="VIN автомобиля"),
+        make=_required_text(make, field_name="марку автомобиля"),
+        model=_required_text(model, field_name="модель автомобиля"),
+        vehicle_class=_required_text(
+            vehicle_class,
+            field_name="класс автомобиля",
+        ),
+        tariff=tariff,
+        mileage=mileage,
+        fuel_level=fuel_level,
+        status=status,
+    )
+    _validate_vehicle_status(vehicle, status)
+    vehicle.save()
+    return vehicle
+
+
+def get_vehicle(*, vehicle_id):
+    return _get_vehicle_or_raise(vehicle_id)
+
+
+def find_vehicles(*, vehicle_class=None, status=None, search=None):
     vehicles = Vehicle.objects.select_related("tariff").all()
 
     if vehicle_class is not None:
-        if not isinstance(vehicle_class, str) or not vehicle_class.strip():
-            raise ValueError("Класс автомобиля не может быть пустым.")
-        vehicles = vehicles.filter(vehicle_class=vehicle_class.strip())
+        vehicle_class = _required_text(
+            vehicle_class,
+            field_name="класс автомобиля",
+        )
+        vehicles = vehicles.filter(vehicle_class=vehicle_class)
 
-    valid_statuses = {value for value, _ in Vehicle.Status.choices}
     if status is not None:
-        if status not in valid_statuses:
+        valid_statuses = {value for value, _ in Vehicle.Status.choices}
+        if not isinstance(status, str) or status not in valid_statuses:
             raise ValueError(f"Неизвестное состояние автомобиля: {status}")
         vehicles = vehicles.filter(status=status)
+
+    if search is not None:
+        if not isinstance(search, str):
+            raise ValueError("Поисковый запрос должен быть текстом.")
+
+        search = search.strip()
+        if search:
+            vehicles = vehicles.filter(
+                Q(registration_number__icontains=search)
+                | Q(vin__icontains=search)
+                | Q(make__icontains=search)
+                | Q(model__icontains=search)
+            )
 
     return vehicles.order_by("registration_number")
 
 
-def set_vehicle_status(*, vehicle_id, status):
-    valid_statuses = {value for value, _ in Vehicle.Status.choices}
-    if status not in valid_statuses:
-        raise ValueError(f"Неизвестное состояние автомобиля: {status}")
+def update_vehicle(
+    *,
+    vehicle_id,
+    registration_number,
+    vin,
+    make,
+    model,
+    vehicle_class,
+    tariff_id,
+    mileage,
+    fuel_level,
+    status,
+):
+    if type(tariff_id) is not int or tariff_id <= 0:
+        raise ValueError("Укажите корректный id тарифа.")
 
-    vehicle = Vehicle.objects.filter(pk=vehicle_id).first()
-    if vehicle is None:
-        raise Vehicle.DoesNotExist(f"Автомобиль с id={vehicle_id} не найден.")
+    with transaction.atomic():
+        vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
+        new_vehicle_class = _required_text(
+            vehicle_class,
+            field_name="класс автомобиля",
+        )
+        has_active_contract = vehicle.contracts.filter(
+            status__in=("confirmed", "in_rent")
+        ).exists()
+        if has_active_contract and vehicle.vehicle_class != new_vehicle_class:
+            raise ValidationError(
+                "Нельзя менять класс автомобиля с действующим договором."
+            )
 
-    vehicle.status = status
-    vehicle.save(update_fields=["status"])
+        vehicle.registration_number = _required_text(
+            registration_number,
+            field_name="государственный номер",
+        )
+        vehicle.vin = _required_text(vin, field_name="VIN автомобиля")
+        vehicle.make = _required_text(make, field_name="марку автомобиля")
+        vehicle.model = _required_text(model, field_name="модель автомобиля")
+        vehicle.vehicle_class = new_vehicle_class
+        vehicle.tariff = _get_tariff_or_raise(tariff_id)
+        vehicle.mileage = mileage
+        vehicle.fuel_level = fuel_level
+        vehicle.status = status
+
+        _validate_vehicle_status(vehicle, status)
+        vehicle.save()
+
     return vehicle
 
 
-def is_vehicle_ready_for_new_contract(*, vehicle_id):
-    vehicle = Vehicle.objects.select_related("tariff").filter(pk=vehicle_id).first()
-    if vehicle is None:
-        raise Vehicle.DoesNotExist(f"Автомобиль с id={vehicle_id} не найден.")
+def set_vehicle_status(*, vehicle_id, status):
+    with transaction.atomic():
+        vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
+        _validate_vehicle_status(vehicle, status)
+        vehicle.status = status
+        vehicle.save(update_fields=["status"])
+    return vehicle
 
+
+def archive_vehicle(*, vehicle_id):
+    return set_vehicle_status(
+        vehicle_id=vehicle_id,
+        status=Vehicle.Status.ARCHIVED,
+    )
+
+
+def is_vehicle_ready_for_new_contract(*, vehicle_id):
+    vehicle = _get_vehicle_or_raise(vehicle_id)
     return vehicle.is_ready_for_new_contract()

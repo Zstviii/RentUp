@@ -1,3 +1,126 @@
-from django.test import TestCase
+from datetime import timedelta
 
-# Create your tests here.
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.utils import timezone
+
+from apps.clients.models import Client
+from apps.clients.services import (
+    create_client,
+    delete_client,
+    find_client_by_document,
+    get_client,
+    list_clients,
+    update_client,
+)
+from apps.contracts.models import RentalContract
+from apps.fleet.models import Tariff, Vehicle
+
+
+class ClientStorageTests(TestCase):
+    def setUp(self):
+        self.client_record = create_client(
+            first_name=" Анна ",
+            last_name="Иванова",
+            phone=" +70000000001 ",
+            email="anna@example.test",
+            document_type="Passport",
+            document_number="AB123456",
+            driving_license_number="LIC-001",
+            driving_license_expires_on=timezone.localdate() + timedelta(days=365),
+        )
+
+    def test_create_detail_and_document_search_return_saved_client(self):
+        saved_client = get_client(client_id=self.client_record.pk)
+        found_client = find_client_by_document(
+            document_type="passport",
+            document_number="ab123456",
+        )
+
+        self.assertEqual(saved_client.pk, self.client_record.pk)
+        self.assertEqual(found_client.pk, self.client_record.pk)
+        self.assertEqual(saved_client.first_name, "Анна")
+        self.assertEqual(saved_client.phone, "+70000000001")
+
+    def test_client_list_can_search_name_phone_and_document(self):
+        matching_clients = list(list_clients(search="AB123"))
+        all_clients = list(list_clients())
+
+        self.assertEqual(
+            [client.pk for client in matching_clients],
+            [self.client_record.pk],
+        )
+        self.assertEqual(len(all_clients), 1)
+
+    def test_update_client_persists_profile_changes(self):
+        updated_client = update_client(
+            client_id=self.client_record.pk,
+            first_name="Анна",
+            last_name="Петрова",
+            phone="+70000000002",
+            email="anna.pet@example.test",
+            document_type="Passport",
+            document_number="AB123456",
+            driving_license_number="LIC-001",
+            driving_license_expires_on=timezone.localdate() + timedelta(days=730),
+        )
+
+        saved_client = get_client(client_id=self.client_record.pk)
+        self.assertEqual(updated_client.pk, saved_client.pk)
+        self.assertEqual(saved_client.last_name, "Петрова")
+        self.assertEqual(saved_client.phone, "+70000000002")
+
+    def test_duplicate_document_is_rejected_case_insensitively(self):
+        with self.assertRaises(ValidationError):
+            create_client(
+                first_name="Другой",
+                last_name="Клиент",
+                phone="+70000000003",
+                document_type="passport",
+                document_number="ab123456",
+                driving_license_number="LIC-002",
+                driving_license_expires_on=timezone.localdate() + timedelta(days=365),
+            )
+
+        self.assertEqual(Client.objects.count(), 1)
+
+    def test_client_can_be_deleted_when_no_contract_references_it(self):
+        client_id = self.client_record.pk
+
+        delete_client(client_id=client_id)
+
+        self.assertFalse(Client.objects.filter(pk=client_id).exists())
+
+    def test_client_with_contract_cannot_be_deleted(self):
+        tariff = Tariff.objects.create(
+            name="Тестовый тариф",
+            vehicle_class="economy",
+            daily_rate="3500.00",
+            hourly_rate="150.00",
+        )
+        vehicle = Vehicle.objects.create(
+            registration_number="Т001ТТ43",
+            vin="TEST0000000000001",
+            make="Тест",
+            model="Автомобиль",
+            vehicle_class="economy",
+            tariff=tariff,
+        )
+        starts_at = timezone.now() + timedelta(days=30)
+        RentalContract.objects.create(
+            client=self.client_record,
+            vehicle=vehicle,
+            tariff=tariff,
+            starts_at=starts_at,
+            ends_at=starts_at + timedelta(days=1),
+            status=RentalContract.Status.DRAFT,
+        )
+
+        with self.assertRaises(ValidationError):
+            delete_client(client_id=self.client_record.pk)
+
+        self.assertTrue(Client.objects.filter(pk=self.client_record.pk).exists())
+
+    def test_missing_client_raises_a_clear_model_exception(self):
+        with self.assertRaisesRegex(Client.DoesNotExist, "не найден"):
+            get_client(client_id=999)

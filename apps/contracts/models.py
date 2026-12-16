@@ -88,6 +88,12 @@ class RentalContract(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
+                condition=Q(
+                    status__in=("draft", "confirmed", "in_rent", "cancelled", "closed")
+                ),
+                name="contract_status_valid",
+            ),
+            models.CheckConstraint(
                 condition=models.Q(ends_at__gt=models.F("starts_at")),
                 name="contract_period_positive",
             ),
