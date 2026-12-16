@@ -1,6 +1,61 @@
 from datetime import date
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.db.models.deletion import ProtectedError
+
 from apps.clients.models import Client
+
+
+def _required_text(value, *, field_name):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"Заполните поле «{field_name}».")
+    return value.strip()
+
+
+def _optional_text(value, *, field_name):
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"Поле «{field_name}» должно содержать текст.")
+    return value.strip()
+
+
+def _validate_client_id(client_id):
+    if type(client_id) is not int or client_id <= 0:
+        raise ValueError("Укажите корректный id клиента.")
+
+
+def _get_client_or_raise(client_id, *, lock=False):
+    _validate_client_id(client_id)
+    clients = Client.objects
+    if lock:
+        clients = clients.select_for_update()
+
+    try:
+        return clients.get(pk=client_id)
+    except Client.DoesNotExist:
+        raise Client.DoesNotExist(f"Клиент с id={client_id} не найден.") from None
+
+
+def _save_client(client):
+    try:
+        with transaction.atomic():
+            client.save()
+    except IntegrityError as error:
+        cause = error.__cause__
+        constraint_name = getattr(
+            getattr(cause, "diag", None), "constraint_name", None
+        )
+        if (
+            constraint_name == "client_doc_type_number_uniq"
+            or "client_doc_type_number_uniq" in str(error)
+        ):
+            raise ValidationError(
+                {"document_number": "Клиент с таким документом уже существует."}
+            ) from error
+        raise
 
 
 def create_client(
@@ -14,59 +69,110 @@ def create_client(
     driving_license_expires_on,
     email="",
 ):
-    required_text = (
-        first_name,
-        last_name,
-        phone,
-        document_type,
-        document_number,
-        driving_license_number,
-    )
-    if any(not isinstance(value, str) or not value.strip() for value in required_text):
-        raise ValueError("Заполните все обязательные текстовые поля клиента.")
-
-    return Client.objects.create(
-        first_name=first_name.strip(),
-        last_name=last_name.strip(),
-        phone=phone.strip(),
-        email=(email or "").strip(),
-        document_type=document_type.strip(),
-        document_number=document_number.strip(),
-        driving_license_number=driving_license_number.strip(),
+    client = Client(
+        first_name=_required_text(first_name, field_name="имя"),
+        last_name=_required_text(last_name, field_name="фамилия"),
+        phone=_required_text(phone, field_name="телефон"),
+        email=_optional_text(email, field_name="электронная почта"),
+        document_type=_required_text(document_type, field_name="тип документа"),
+        document_number=_required_text(document_number, field_name="номер документа"),
+        driving_license_number=_required_text(
+            driving_license_number,
+            field_name="номер водительского удостоверения",
+        ),
         driving_license_expires_on=driving_license_expires_on,
     )
-
-
-def find_client_by_document(*, document_type, document_number):
-    if not isinstance(document_type, str) or not document_type.strip():
-        raise ValueError("Укажите тип документа.")
-
-    if not isinstance(document_number, str) or not document_number.strip():
-        raise ValueError("Укажите номер документа.")
-
-    return Client.objects.filter(
-        document_type=document_type.strip(),
-        document_number=document_number.strip(),
-    ).first()
-
-
-def update_client_contact(*, client_id, phone, email=""):
-    if not isinstance(phone, str) or not phone.strip():
-        raise ValueError("Телефон не может быть пустым.")
-
-    client = Client.objects.filter(pk=client_id).first()
-    if client is None:
-        raise Client.DoesNotExist(f"Клиент с id={client_id} не найден.")
-
-    client.phone = phone.strip()
-    client.email = (email or "").strip()
-    client.save(update_fields=["phone", "email"])
+    _save_client(client)
     return client
 
 
-def is_driving_license_valid(*, client_id, on_date: date | None = None):
-    client = Client.objects.filter(pk=client_id).first()
-    if client is None:
-        raise Client.DoesNotExist(f"Клиент с id={client_id} не найден.")
+def get_client(*, client_id):
+    return _get_client_or_raise(client_id)
 
+
+def list_clients(*, search=None):
+    clients = Client.objects.all()
+
+    if search is not None:
+        if not isinstance(search, str):
+            raise ValueError("Поисковый запрос должен быть текстом.")
+
+        search = search.strip()
+        if search:
+            clients = clients.filter(
+                Q(first_name__icontains=search)
+                | Q(last_name__icontains=search)
+                | Q(phone__icontains=search)
+                | Q(document_type__icontains=search)
+                | Q(document_number__icontains=search)
+            )
+
+    return clients.order_by("last_name", "first_name", "pk")
+
+
+def find_client_by_document(*, document_type, document_number):
+    document_type = _required_text(document_type, field_name="тип документа")
+    document_number = _required_text(document_number, field_name="номер документа")
+
+    return Client.objects.filter(
+        document_type__iexact=document_type,
+        document_number__iexact=document_number,
+    ).first()
+
+
+def update_client(
+    *,
+    client_id,
+    first_name,
+    last_name,
+    phone,
+    document_type,
+    document_number,
+    driving_license_number,
+    driving_license_expires_on,
+    email="",
+):
+    client = _get_client_or_raise(client_id)
+    client.first_name = _required_text(first_name, field_name="имя")
+    client.last_name = _required_text(last_name, field_name="фамилия")
+    client.phone = _required_text(phone, field_name="телефон")
+    client.email = _optional_text(email, field_name="электронная почта")
+    client.document_type = _required_text(
+        document_type,
+        field_name="тип документа",
+    )
+    client.document_number = _required_text(
+        document_number,
+        field_name="номер документа",
+    )
+    client.driving_license_number = _required_text(
+        driving_license_number,
+        field_name="номер водительского удостоверения",
+    )
+    client.driving_license_expires_on = driving_license_expires_on
+    _save_client(client)
+    return client
+
+
+def update_client_contact(*, client_id, phone, email=""):
+    client = _get_client_or_raise(client_id)
+    client.phone = _required_text(phone, field_name="телефон")
+    client.email = _optional_text(email, field_name="электронная почта")
+    _save_client(client)
+    return client
+
+
+def delete_client(*, client_id):
+    with transaction.atomic():
+        client = _get_client_or_raise(client_id, lock=True)
+        try:
+            client.delete()
+        except ProtectedError as error:
+            raise ValidationError(
+                "Нельзя удалить клиента, связанного с договором аренды."
+            ) from error
+
+
+def is_driving_license_valid(*, client_id, on_date: date | None = None):
+    client = _get_client_or_raise(client_id)
     return client.has_valid_license(on_date)

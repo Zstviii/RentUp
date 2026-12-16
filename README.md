@@ -31,12 +31,15 @@ RentUp/
 - Python 3.14
 - PostgreSQL 18 или совместимая версия
 
-В PostgreSQL создай роль и базу данных для приложения:
+Подключись к PostgreSQL с административной ролью и создай пользователя приложения и базу данных:
 
 ```bash
-createuser --pwprompt rentup
-createdb --owner=rentup rentup
+createuser --username=postgres --pwprompt rentup
+createdb --username=postgres --owner=rentup rentup
+psql --username=postgres --dbname=postgres -c "ALTER ROLE rentup CREATEDB;"
 ```
+
+Право `CREATEDB` нужно Django, чтобы создавать отдельную тестовую базу при запуске `python manage.py test`.
 
 Миграции устанавливают расширение PostgreSQL `btree_gist` для защиты от пересечения подтверждённых периодов. Если роль приложения не может устанавливать расширения, администратор базы должен выполнить в базе `rentup` команду `CREATE EXTENSION IF NOT EXISTS btree_gist`.
 
