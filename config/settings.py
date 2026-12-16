@@ -14,9 +14,11 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "apps.clients.apps.ClientsConfig",
     "apps.fleet.apps.FleetConfig",
     "apps.contracts.apps.ContractsConfig",
+    "apps.returns.apps.ReturnsConfig",
 ]
 
 MIDDLEWARE = [
@@ -51,8 +53,12 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("POSTGRES_DB", "rentup"),
+        "USER": os.environ.get("POSTGRES_USER", "rentup"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+        "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
     }
 }
 

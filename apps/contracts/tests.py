@@ -1,3 +1,281 @@
-from django.test import TestCase
+from datetime import datetime, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-# Create your tests here.
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from apps.clients.models import Client
+from apps.contracts.models import AdditionalService, ContractCharge, RentalContract
+from apps.contracts.pricing import ServiceLine, calculate_rental_cost
+from apps.contracts.services import ServiceSelection, create_rental_contract
+from apps.fleet.models import Tariff, Vehicle
+from apps.returns.models import RentalReturn
+from apps.returns.services import record_issue, record_return
+
+
+class RentalCostAlgorithmTests(SimpleTestCase):
+    def setUp(self):
+        self.start = datetime(
+            2032,
+            1,
+            10,
+            10,
+            tzinfo=ZoneInfo("Europe/Kirov"),
+        )
+
+    def calculate(self, **overrides):
+        values = {
+            "rental_start_at": self.start,
+            "rental_end_at": self.start + timedelta(hours=24),
+            "daily_rate": Decimal("3500.00"),
+            "hourly_rate": Decimal("150.00"),
+        }
+        values.update(overrides)
+        return calculate_rental_cost(**values)
+
+    def test_twenty_hours_are_charged_hourly(self):
+        result = self.calculate(
+            rental_end_at=self.start + timedelta(hours=20),
+        )
+
+        self.assertEqual(result.base_rent_amount, Decimal("3000.00"))
+
+    def test_twenty_six_hours_include_two_extra_hours(self):
+        result = self.calculate(
+            rental_end_at=self.start + timedelta(hours=26),
+        )
+
+        self.assertEqual(result.base_rent_amount, Decimal("3800.00"))
+
+    def test_services_use_contract_and_started_day_billing(self):
+        result = self.calculate(
+            rental_end_at=self.start + timedelta(hours=26),
+            services=[
+                ServiceLine(
+                    "Детское кресло",
+                    "per_contract",
+                    Decimal("500.00"),
+                ),
+                ServiceLine(
+                    "GPS",
+                    "per_day",
+                    Decimal("100.00"),
+                ),
+            ],
+        )
+
+        self.assertEqual(result.services_amount, Decimal("700.00"))
+        self.assertEqual(result.total_amount, Decimal("4500.00"))
+
+    def test_late_fuel_services_and_discount_are_combined(self):
+        planned_return = self.start + timedelta(hours=26)
+        result = self.calculate(
+            rental_end_at=planned_return + timedelta(minutes=45),
+            planned_return_at=planned_return,
+            late_fee_per_hour=Decimal("300.00"),
+            services=[
+                ServiceLine(
+                    "Детское кресло",
+                    "per_contract",
+                    Decimal("500.00"),
+                ),
+                ServiceLine(
+                    "GPS",
+                    "per_day",
+                    Decimal("100.00"),
+                ),
+            ],
+            issue_fuel_level=Decimal("80.00"),
+            return_fuel_level=Decimal("65.00"),
+            fuel_fee_per_percent=Decimal("50.00"),
+            discount_amount=Decimal("200.00"),
+        )
+
+        self.assertEqual(result.base_rent_amount, Decimal("3950.00"))
+        self.assertEqual(result.services_amount, Decimal("700.00"))
+        self.assertEqual(result.late_fee_amount, Decimal("300.00"))
+        self.assertEqual(result.fuel_fee_amount, Decimal("750.00"))
+        self.assertEqual(result.total_amount, Decimal("5500.00"))
+
+    def test_empty_services_collection_is_valid(self):
+        result = self.calculate(
+            rental_end_at=self.start + timedelta(hours=3),
+            services=[],
+        )
+
+        self.assertEqual(result.services_amount, Decimal("0.00"))
+
+    def test_zero_length_period_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.calculate(rental_end_at=self.start)
+
+    def test_discount_above_rent_and_services_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.calculate(
+                discount_amount=Decimal("3500.01"),
+            )
+
+    def test_fuel_above_one_hundred_percent_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.calculate(
+                issue_fuel_level=Decimal("101.00"),
+                return_fuel_level=Decimal("80.00"),
+            )
+
+    def test_exactly_twenty_four_hours_costs_one_daily_rate(self):
+        result = self.calculate(
+            rental_end_at=self.start + timedelta(hours=24),
+        )
+
+        self.assertEqual(result.billable_hours, 24)
+        self.assertEqual(result.base_rent_amount, Decimal("3500.00"))
+
+    def test_exactly_twenty_five_hours_adds_one_hourly_rate(self):
+        result = self.calculate(
+            rental_end_at=self.start + timedelta(hours=25),
+        )
+
+        self.assertEqual(result.billable_hours, 25)
+        self.assertEqual(result.base_rent_amount, Decimal("3650.00"))
+
+    def test_one_microsecond_past_due_time_counts_as_one_late_hour(self):
+        planned_return = self.start + timedelta(hours=24)
+        result = self.calculate(
+            rental_end_at=planned_return + timedelta(microseconds=1),
+            planned_return_at=planned_return,
+            late_fee_per_hour=Decimal("300.00"),
+        )
+
+        self.assertEqual(result.late_hours, 1)
+        self.assertEqual(result.late_fee_amount, Decimal("300.00"))
+
+
+class RentalContractPersistenceTests(TestCase):
+    def setUp(self):
+        self.start = timezone.now().replace(microsecond=0) + timedelta(days=30)
+        self.end = self.start + timedelta(hours=25)
+        self.client_record = Client.objects.create(
+            first_name="Иван",
+            last_name="Тестовый",
+            phone="+70000000000",
+            email="",
+            document_type="passport",
+            document_number="TEST-CLIENT-001",
+            driving_license_number="TEST-LICENSE-001",
+            driving_license_expires_on=self.end.date() + timedelta(days=1),
+        )
+        self.tariff = Tariff.objects.create(
+            name="Тестовый эконом",
+            vehicle_class="economy",
+            daily_rate=Decimal("3500.00"),
+            hourly_rate=Decimal("150.00"),
+            late_fee_per_hour=Decimal("300.00"),
+            fuel_fee_per_percent=Decimal("50.00"),
+        )
+        self.vehicle = Vehicle.objects.create(
+            registration_number="Т001ТТ43",
+            vin="TEST0000000000001",
+            make="Тест",
+            model="Автомобиль",
+            vehicle_class="economy",
+            tariff=self.tariff,
+            mileage=1000,
+            fuel_level=Decimal("80.00"),
+        )
+        self.per_contract_service = AdditionalService.objects.create(
+            name="Тестовое кресло",
+            billing_type=AdditionalService.BillingType.PER_CONTRACT,
+            price=Decimal("500.00"),
+        )
+        self.per_day_service = AdditionalService.objects.create(
+            name="Тестовый GPS",
+            billing_type=AdditionalService.BillingType.PER_DAY,
+            price=Decimal("100.00"),
+        )
+
+    def test_license_must_cover_the_planned_rental_end(self):
+        self.client_record.driving_license_expires_on = self.start.date() - timedelta(
+            days=1
+        )
+        self.client_record.save(update_fields=["driving_license_expires_on"])
+
+        with self.assertRaises(ValidationError):
+            create_rental_contract(
+                client_id=self.client_record.pk,
+                vehicle_class="economy",
+                starts_at=self.start,
+                ends_at=self.end,
+            )
+
+        self.assertFalse(RentalContract.objects.exists())
+
+    def test_services_and_return_charges_are_persisted(self):
+        contract = create_rental_contract(
+            client_id=self.client_record.pk,
+            vehicle_class="economy",
+            starts_at=self.start,
+            ends_at=self.end,
+            services=[
+                ServiceSelection(self.per_contract_service.pk),
+                ServiceSelection(self.per_day_service.pk),
+            ],
+        )
+
+        self.assertEqual(contract.service_items.count(), 2)
+        self.assertEqual(
+            sum(
+                item.total_amount
+                for item in contract.service_items.all()
+            ),
+            Decimal("700.00"),
+        )
+
+        self.per_contract_service.name = "Изменённое кресло"
+        self.per_contract_service.price = Decimal("900.00")
+        self.per_contract_service.save()
+
+        record_issue(
+            contract_id=contract.pk,
+            issued_at=self.start,
+            mileage_at_issue=1000,
+            fuel_level_at_issue=Decimal("80.00"),
+        )
+        returned_at = self.end + timedelta(minutes=45)
+        rental_return = record_return(
+            contract_id=contract.pk,
+            returned_at=returned_at,
+            mileage_at_return=1050,
+            fuel_level_at_return=Decimal("70.00"),
+        )
+
+        self.assertEqual(rental_return.final_amount, Decimal("5300.00"))
+        self.assertEqual(
+            rental_return.services_amount,
+            Decimal("700.00"),
+        )
+        self.assertEqual(
+            ContractCharge.objects.filter(contract=contract).count(),
+            4,
+        )
+        self.assertEqual(
+            ContractCharge.objects.filter(
+                contract=contract,
+                charge_type=ContractCharge.ChargeType.SERVICE,
+            ).count(),
+            2,
+        )
+        self.assertTrue(
+            ContractCharge.objects.filter(
+                contract=contract,
+                description="Услуга: Тестовое кресло",
+                amount=Decimal("500.00"),
+            ).exists()
+        )
+        self.assertTrue(
+            RentalReturn.objects.filter(
+                contract=contract,
+                final_amount=Decimal("5300.00"),
+            ).exists()
+        )
