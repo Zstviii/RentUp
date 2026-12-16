@@ -13,6 +13,23 @@ class Tariff(models.Model):
         decimal_places=2,
         validators=[MinValueValidator(Decimal("0.01"))],
     )
+    hourly_rate = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    late_fee_per_hour = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    fuel_fee_per_percent = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -20,6 +37,18 @@ class Tariff(models.Model):
             models.CheckConstraint(
                 condition=models.Q(daily_rate__gt=0),
                 name="tariff_daily_rate_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(hourly_rate__gt=0),
+                name="tariff_hourly_rate_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(late_fee_per_hour__gte=0),
+                name="tariff_late_fee_per_hour_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fuel_fee_per_percent__gte=0),
+                name="tariff_fuel_fee_per_percent_nonnegative",
             ),
         ]
 

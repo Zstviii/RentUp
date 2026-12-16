@@ -1,8 +1,11 @@
 from decimal import Decimal
 
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import F, Func, Q, Value
 
 
 class RentalContract(models.Model):
@@ -28,6 +31,30 @@ class RentalContract(models.Model):
         on_delete=models.PROTECT,
         related_name="contracts",
     )
+    tariff_daily_rate = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    tariff_hourly_rate = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    tariff_late_fee_per_hour = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    tariff_fuel_fee_per_percent = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
 
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
@@ -38,6 +65,12 @@ class RentalContract(models.Model):
         default=Status.DRAFT,
     )
     deposit = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    discount_amount = models.DecimalField(
         max_digits=10,
         decimal_places=2,
         default=Decimal("0.00"),
@@ -57,6 +90,23 @@ class RentalContract(models.Model):
             models.CheckConstraint(
                 condition=models.Q(ends_at__gt=models.F("starts_at")),
                 name="contract_period_positive",
+            ),
+            ExclusionConstraint(
+                name="contract_vehicle_period_no_overlap",
+                expressions=[
+                    (F("vehicle"), RangeOperators.EQUAL),
+                    (
+                        Func(
+                            F("starts_at"),
+                            F("ends_at"),
+                            Value("[)"),
+                            function="TSTZRANGE",
+                            output_field=DateTimeRangeField(),
+                        ),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+                condition=Q(status__in=("confirmed", "in_rent")),
             ),
         ]
 
@@ -81,3 +131,179 @@ class RentalContract(models.Model):
 
     def __str__(self):
         return f"Договор №{self.pk} — {self.client}"
+
+
+class AdditionalService(models.Model):
+    class BillingType(models.TextChoices):
+        PER_CONTRACT = "per_contract", "За договор"
+        PER_DAY = "per_day", "За сутки"
+
+    name = models.CharField(max_length=120, unique=True)
+    description = models.TextField(blank=True)
+    billing_type = models.CharField(max_length=20, choices=BillingType.choices)
+    price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(price__gte=0),
+                name="additional_service_price_nonnegative",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
+
+
+class ContractService(models.Model):
+    contract = models.ForeignKey(
+        RentalContract,
+        on_delete=models.PROTECT,
+        related_name="service_items",
+    )
+    service = models.ForeignKey(
+        AdditionalService,
+        on_delete=models.PROTECT,
+        related_name="contract_items",
+    )
+    service_name = models.CharField(max_length=120)
+    quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("1.00"),
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    billing_type = models.CharField(
+        max_length=20,
+        choices=AdditionalService.BillingType.choices,
+    )
+    unit_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    total_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("contract", "service"),
+                name="contract_service_unique_item",
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0),
+                name="contract_service_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(unit_price__gte=0),
+                name="contract_service_price_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=Q(total_amount__gte=0),
+                name="contract_service_total_nonnegative",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.service_name} — договор №{self.contract_id}"
+
+
+class ContractCharge(models.Model):
+    class ChargeType(models.TextChoices):
+        SERVICE = "service", "Услуга"
+        LATE_FEE = "late_fee", "Просрочка"
+        FUEL = "fuel", "Топливо"
+        DAMAGE = "damage", "Повреждение"
+        OTHER = "other", "Другое"
+
+    contract = models.ForeignKey(
+        RentalContract,
+        on_delete=models.PROTECT,
+        related_name="charges",
+    )
+    contract_service = models.ForeignKey(
+        ContractService,
+        on_delete=models.PROTECT,
+        related_name="charges",
+        null=True,
+        blank=True,
+    )
+    charge_type = models.CharField(max_length=20, choices=ChargeType.choices)
+    description = models.TextField()
+    quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("1.00"),
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    unit_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0),
+                name="contract_charge_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(unit_price__gte=0),
+                name="contract_charge_price_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount__gte=0),
+                name="contract_charge_amount_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=Q(contract_service__isnull=True) | Q(charge_type="service"),
+                name="contract_charge_service_type_check",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if self.contract_service_id and self.contract_id:
+            service_contract_id = (
+                ContractService.objects.filter(pk=self.contract_service_id)
+                .values_list("contract_id", flat=True)
+                .first()
+            )
+            if service_contract_id and service_contract_id != self.contract_id:
+                raise ValidationError(
+                    {"contract_service": "Услуга относится к другому договору."}
+                )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.get_charge_type_display()} — договор №{self.contract_id}"

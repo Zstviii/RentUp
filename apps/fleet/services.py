@@ -1,7 +1,17 @@
+from decimal import Decimal
+
 from apps.fleet.models import Tariff, Vehicle
 
 
-def create_tariff(*, name, vehicle_class, daily_rate):
+def create_tariff(
+    *,
+    name,
+    vehicle_class,
+    daily_rate,
+    hourly_rate,
+    late_fee_per_hour=Decimal("0.00"),
+    fuel_fee_per_percent=Decimal("0.00"),
+):
     if not isinstance(name, str) or not name.strip():
         raise ValueError("Укажите название тарифа.")
 
@@ -12,6 +22,9 @@ def create_tariff(*, name, vehicle_class, daily_rate):
         name=name.strip(),
         vehicle_class=vehicle_class.strip(),
         daily_rate=daily_rate,
+        hourly_rate=hourly_rate,
+        late_fee_per_hour=late_fee_per_hour,
+        fuel_fee_per_percent=fuel_fee_per_percent,
     )
 
 
