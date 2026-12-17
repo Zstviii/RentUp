@@ -7,6 +7,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
+from apps.audit.models import AuditEntry
+from apps.audit.services import record_action
 from apps.clients.models import Client
 from apps.contracts.models import (
     AdditionalService,
@@ -161,6 +163,7 @@ def create_rental_contract(
     deposit=Decimal("0.00"),
     discount_amount=Decimal("0.00"),
     services=(),
+    actor=None,
 ):
     vehicle_class, deposit, discount_amount = _validate_request(
         client_id=client_id,
@@ -293,6 +296,22 @@ def create_rental_contract(
                             service_days=breakdown.service_days,
                         ),
                     )
+
+                record_action(
+                    action=AuditEntry.Action.CONTRACT_CREATED,
+                    object_type="rental_contract",
+                    object_id=contract.pk,
+                    object_label=f"Договор №{contract.pk}",
+                    actor=actor,
+                    new_values={
+                        "client_id": contract.client_id,
+                        "vehicle_id": contract.vehicle_id,
+                        "status": contract.status,
+                        "starts_at": contract.starts_at.isoformat(),
+                        "ends_at": contract.ends_at.isoformat(),
+                        "estimated_amount": str(contract.estimated_amount),
+                    },
+                )
 
                 return contract
 

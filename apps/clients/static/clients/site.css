@@ -260,6 +260,117 @@ small {
     padding: 24px;
 }
 
+.filter-panel {
+    margin-bottom: 18px;
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+}
+
+.filter-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.result-count,
+.period-caption {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.period-caption {
+    margin: -10px 0 16px;
+}
+
+.analytics-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.analytics-stats .stat-card {
+    min-height: 132px;
+}
+
+.analytics-stats .stat-card strong {
+    font-size: 32px;
+}
+
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.bar-chart {
+    display: grid;
+    gap: 14px;
+}
+
+.bar-row {
+    display: grid;
+    grid-template-columns: minmax(70px, 110px) minmax(80px, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+}
+
+.bar-label {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bar-track {
+    display: block;
+    height: 12px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #edf2ee;
+}
+
+.bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--green);
+}
+
+.bar-fill-secondary {
+    background: #739b84;
+}
+
+.chart-panel {
+    min-width: 0;
+}
+
+pre {
+    max-width: 320px;
+    overflow: auto;
+    margin: 6px 0;
+    padding: 8px;
+    border-radius: 6px;
+    background: #f4f7f3;
+    font-size: 11px;
+}
+
+.status-success {
+    background: #e4f0e8;
+    color: #1d644f;
+}
+
+.status-failure {
+    background: #f9e8e6;
+    color: #963b35;
+}
+
+td small {
+    display: block;
+    margin-top: 4px;
+}
+
 .search-bar,
 .filter-bar {
     display: flex;
@@ -639,8 +750,14 @@ tbody tr:last-child td {
 
     .stats-grid,
     .detail-grid,
-    .form-grid {
+    .form-grid,
+    .filter-grid,
+    .analytics-grid {
         grid-template-columns: 1fr;
+    }
+
+    .analytics-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .search-bar {
@@ -658,5 +775,14 @@ tbody tr:last-child td {
 
     .panel {
         padding: 18px;
+    }
+
+    .filter-panel {
+        padding: 16px;
+    }
+
+    .bar-row {
+        grid-template-columns: minmax(64px, 88px) minmax(50px, 1fr) auto;
+        gap: 8px;
     }
 }

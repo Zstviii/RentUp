@@ -5,6 +5,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 
+from apps.audit.models import AuditEntry
+from apps.audit.services import record_action
 from apps.clients.models import Client
 
 
@@ -58,6 +60,19 @@ def _save_client(client):
         raise
 
 
+def _client_audit_values(client):
+    return {
+        "first_name": client.first_name,
+        "last_name": client.last_name,
+        "phone": client.phone,
+        "email": client.email,
+        "document_type": client.document_type,
+        "document_number": client.document_number,
+        "driving_license_number": client.driving_license_number,
+        "driving_license_expires_on": client.driving_license_expires_on.isoformat(),
+    }
+
+
 def create_client(
     *,
     first_name,
@@ -68,6 +83,7 @@ def create_client(
     driving_license_number,
     driving_license_expires_on,
     email="",
+    actor=None,
 ):
     client = Client(
         first_name=_required_text(first_name, field_name="имя"),
@@ -82,7 +98,16 @@ def create_client(
         ),
         driving_license_expires_on=driving_license_expires_on,
     )
-    _save_client(client)
+    with transaction.atomic():
+        _save_client(client)
+        record_action(
+            action=AuditEntry.Action.CLIENT_CREATED,
+            object_type="client",
+            object_id=client.pk,
+            object_label=f"Клиент {client.last_name} {client.first_name}",
+            actor=actor,
+            new_values=_client_audit_values(client),
+        )
     return client
 
 
@@ -131,46 +156,77 @@ def update_client(
     driving_license_number,
     driving_license_expires_on,
     email="",
+    actor=None,
 ):
-    client = _get_client_or_raise(client_id)
-    client.first_name = _required_text(first_name, field_name="имя")
-    client.last_name = _required_text(last_name, field_name="фамилия")
-    client.phone = _required_text(phone, field_name="телефон")
-    client.email = _optional_text(email, field_name="электронная почта")
-    client.document_type = _required_text(
-        document_type,
-        field_name="тип документа",
-    )
-    client.document_number = _required_text(
-        document_number,
-        field_name="номер документа",
-    )
-    client.driving_license_number = _required_text(
-        driving_license_number,
-        field_name="номер водительского удостоверения",
-    )
-    client.driving_license_expires_on = driving_license_expires_on
-    _save_client(client)
+    with transaction.atomic():
+        client = _get_client_or_raise(client_id, lock=True)
+        previous_values = _client_audit_values(client)
+        client.first_name = _required_text(first_name, field_name="имя")
+        client.last_name = _required_text(last_name, field_name="фамилия")
+        client.phone = _required_text(phone, field_name="телефон")
+        client.email = _optional_text(email, field_name="электронная почта")
+        client.document_type = _required_text(
+            document_type,
+            field_name="тип документа",
+        )
+        client.document_number = _required_text(
+            document_number,
+            field_name="номер документа",
+        )
+        client.driving_license_number = _required_text(
+            driving_license_number,
+            field_name="номер водительского удостоверения",
+        )
+        client.driving_license_expires_on = driving_license_expires_on
+        _save_client(client)
+        record_action(
+            action=AuditEntry.Action.CLIENT_UPDATED,
+            object_type="client",
+            object_id=client.pk,
+            object_label=f"Клиент {client.last_name} {client.first_name}",
+            actor=actor,
+            previous_values=previous_values,
+            new_values=_client_audit_values(client),
+        )
     return client
 
 
-def update_client_contact(*, client_id, phone, email=""):
-    client = _get_client_or_raise(client_id)
-    client.phone = _required_text(phone, field_name="телефон")
-    client.email = _optional_text(email, field_name="электронная почта")
-    _save_client(client)
+def update_client_contact(*, client_id, phone, email="", actor=None):
+    with transaction.atomic():
+        client = _get_client_or_raise(client_id, lock=True)
+        previous_values = _client_audit_values(client)
+        client.phone = _required_text(phone, field_name="телефон")
+        client.email = _optional_text(email, field_name="электронная почта")
+        _save_client(client)
+        record_action(
+            action=AuditEntry.Action.CLIENT_UPDATED,
+            object_type="client",
+            object_id=client.pk,
+            object_label=f"Клиент {client.last_name} {client.first_name}",
+            actor=actor,
+            previous_values=previous_values,
+            new_values=_client_audit_values(client),
+        )
     return client
 
 
 def delete_client(*, client_id):
     with transaction.atomic():
         client = _get_client_or_raise(client_id, lock=True)
+        previous_values = _client_audit_values(client)
         try:
             client.delete()
         except ProtectedError as error:
             raise ValidationError(
                 "Нельзя удалить клиента, связанного с договором аренды."
             ) from error
+        record_action(
+            action=AuditEntry.Action.CLIENT_DELETED,
+            object_type="client",
+            object_id=client.pk,
+            object_label=f"Клиент {client.last_name} {client.first_name}",
+            previous_values=previous_values,
+        )
 
 
 def is_driving_license_valid(*, client_id, on_date: date | None = None):

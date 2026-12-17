@@ -4,7 +4,7 @@ from django import forms
 from django.db.models import F
 
 from apps.clients.models import Client
-from apps.contracts.models import AdditionalService
+from apps.contracts.models import AdditionalService, RentalContract
 from apps.fleet.models import Vehicle
 
 
@@ -82,4 +82,90 @@ class RentalContractForm(forms.Form):
         ends_at = cleaned_data.get("ends_at")
         if starts_at and ends_at and ends_at <= starts_at:
             self.add_error("ends_at", "Окончание аренды должно быть позже её начала.")
+        return cleaned_data
+
+
+class ContractFilterForm(forms.Form):
+    q = forms.CharField(label="Поиск", required=False)
+    status = forms.ChoiceField(
+        label="Статус",
+        required=False,
+        choices=[("", "Все статусы"), *RentalContract.Status.choices],
+    )
+    vehicle_class = forms.ChoiceField(
+        label="Класс автомобиля",
+        required=False,
+        choices=(),
+    )
+    starts_from = forms.DateField(
+        label="Начало аренды с",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    starts_to = forms.DateField(
+        label="Начало аренды по",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    amount_min = forms.DecimalField(
+        label="Сумма от",
+        required=False,
+        min_value=0,
+        decimal_places=2,
+        max_digits=12,
+    )
+    amount_max = forms.DecimalField(
+        label="Сумма до",
+        required=False,
+        min_value=0,
+        decimal_places=2,
+        max_digits=12,
+    )
+    sort_by = forms.ChoiceField(
+        label="Сортировать по",
+        required=False,
+        choices=(
+            ("", "Начало аренды"),
+            ("starts_at", "Начало аренды"),
+            ("estimated_amount", "Расчётная сумма"),
+            ("created_at", "Дата создания"),
+            ("client", "Фамилия клиента"),
+            ("vehicle", "Автомобиль"),
+        ),
+        initial="starts_at",
+    )
+    order = forms.ChoiceField(
+        label="Порядок",
+        required=False,
+        choices=(
+            ("", "По убыванию"),
+            ("asc", "По возрастанию"),
+            ("desc", "По убыванию"),
+        ),
+        initial="desc",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        classes = (
+            Vehicle.objects.order_by("vehicle_class")
+            .values_list("vehicle_class", flat=True)
+            .distinct()
+        )
+        self.fields["vehicle_class"].choices = [
+            ("", "Все классы"),
+            *((vehicle_class, vehicle_class) for vehicle_class in classes),
+        ]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        starts_from = cleaned_data.get("starts_from")
+        starts_to = cleaned_data.get("starts_to")
+        amount_min = cleaned_data.get("amount_min")
+        amount_max = cleaned_data.get("amount_max")
+
+        if starts_from and starts_to and starts_to < starts_from:
+            self.add_error("starts_to", "Конечная дата должна быть не раньше начальной.")
+        if amount_min is not None and amount_max is not None and amount_max < amount_min:
+            self.add_error("amount_max", "Верхняя сумма должна быть не меньше нижней.")
         return cleaned_data

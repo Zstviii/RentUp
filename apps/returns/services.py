@@ -5,6 +5,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.audit.models import AuditEntry
+from apps.audit.services import record_action
 from apps.clients.models import Client
 from apps.contracts.models import ContractCharge, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
@@ -185,6 +187,7 @@ def record_issue(
     fuel_level_at_issue,
     issued_at=None,
     condition_notes="",
+    actor=None,
 ):
     if issued_at is None:
         issued_at = timezone.now()
@@ -219,6 +222,13 @@ def record_issue(
 
         vehicle = Vehicle.objects.select_for_update().get(pk=contract.vehicle_id)
 
+        previous_values = {
+            "contract_status": contract.status,
+            "vehicle_status": vehicle.status,
+            "vehicle_mileage": vehicle.mileage,
+            "vehicle_fuel_level": str(vehicle.fuel_level),
+        }
+
         if vehicle.status != Vehicle.Status.READY:
             raise ValidationError("Автомобиль не готов к выдаче.")
 
@@ -248,6 +258,22 @@ def record_issue(
             description="Зафиксированы время выдачи, пробег и уровень топлива.",
         )
 
+        record_action(
+            action=AuditEntry.Action.VEHICLE_ISSUED,
+            object_type="rental_contract",
+            object_id=contract.pk,
+            object_label=f"Выдача по договору №{contract.pk}",
+            actor=actor,
+            previous_values=previous_values,
+            new_values={
+                "contract_status": contract.status,
+                "vehicle_status": vehicle.status,
+                "vehicle_mileage": vehicle.mileage,
+                "vehicle_fuel_level": str(vehicle.fuel_level),
+                "issued_at": issue.issued_at.isoformat(),
+            },
+        )
+
         return issue
 
 
@@ -260,6 +286,7 @@ def record_return(
     damage_charges=Decimal("0.00"),
     needs_maintenance=False,
     condition_notes="",
+    actor=None,
 ):
     if returned_at is None:
         returned_at = timezone.now()
@@ -303,6 +330,13 @@ def record_return(
             )
 
         vehicle = Vehicle.objects.select_for_update().get(pk=contract.vehicle_id)
+
+        previous_values = {
+            "contract_status": contract.status,
+            "vehicle_status": vehicle.status,
+            "vehicle_mileage": vehicle.mileage,
+            "vehicle_fuel_level": str(vehicle.fuel_level),
+        }
 
         if mileage_at_return < vehicle.mileage:
             raise ValidationError(
@@ -367,6 +401,23 @@ def record_return(
             contract=contract,
             event_type=ContractEvent.EventType.CLOSED,
             description=f"Договор закрыт. Итоговая сумма: {breakdown.total_amount}.",
+        )
+
+        record_action(
+            action=AuditEntry.Action.VEHICLE_RETURNED,
+            object_type="rental_contract",
+            object_id=contract.pk,
+            object_label=f"Возврат по договору №{contract.pk}",
+            actor=actor,
+            previous_values=previous_values,
+            new_values={
+                "contract_status": contract.status,
+                "vehicle_status": vehicle.status,
+                "vehicle_mileage": vehicle.mileage,
+                "vehicle_fuel_level": str(vehicle.fuel_level),
+                "returned_at": rental_return.returned_at.isoformat(),
+                "final_amount": str(rental_return.final_amount),
+            },
         )
 
         return rental_return
