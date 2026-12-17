@@ -11,7 +11,7 @@ from apps.contracts.models import AdditionalService, ContractCharge, RentalContr
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.contracts.services import ServiceSelection, create_rental_contract
 from apps.fleet.models import Tariff, Vehicle
-from apps.returns.models import RentalReturn
+from apps.returns.models import RentalIssue, RentalReturn
 from apps.returns.services import record_issue, record_return
 
 
@@ -210,6 +210,84 @@ class RentalContractPersistenceTests(TestCase):
             )
 
         self.assertFalse(RentalContract.objects.exists())
+
+    def test_issue_rechecks_license_after_contract_confirmation(self):
+        contract = create_rental_contract(
+            client_id=self.client_record.pk,
+            vehicle_class="economy",
+            starts_at=self.start,
+            ends_at=self.end,
+        )
+        self.client_record.driving_license_expires_on = self.start.date() - timedelta(
+            days=1
+        )
+        self.client_record.save(update_fields=["driving_license_expires_on"])
+
+        with self.assertRaises(ValidationError):
+            record_issue(
+                contract_id=contract.pk,
+                issued_at=self.start,
+                mileage_at_issue=1000,
+                fuel_level_at_issue=Decimal("80.00"),
+            )
+
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, RentalContract.Status.CONFIRMED)
+        self.assertFalse(RentalIssue.objects.filter(contract=contract).exists())
+
+    def test_return_at_issue_time_is_rejected_without_partial_writes(self):
+        contract = create_rental_contract(
+            client_id=self.client_record.pk,
+            vehicle_class="economy",
+            starts_at=self.start,
+            ends_at=self.end,
+        )
+        record_issue(
+            contract_id=contract.pk,
+            issued_at=self.start,
+            mileage_at_issue=1000,
+            fuel_level_at_issue=Decimal("80.00"),
+        )
+
+        with self.assertRaisesRegex(ValidationError, "позже времени выдачи"):
+            record_return(
+                contract_id=contract.pk,
+                returned_at=self.start,
+                mileage_at_return=1000,
+                fuel_level_at_return=Decimal("80.00"),
+            )
+
+        self.assertFalse(RentalReturn.objects.filter(contract=contract).exists())
+        self.assertFalse(ContractCharge.objects.filter(contract=contract).exists())
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, RentalContract.Status.IN_RENT)
+
+    def test_return_with_lower_mileage_is_rejected_without_partial_writes(self):
+        contract = create_rental_contract(
+            client_id=self.client_record.pk,
+            vehicle_class="economy",
+            starts_at=self.start,
+            ends_at=self.end,
+        )
+        record_issue(
+            contract_id=contract.pk,
+            issued_at=self.start,
+            mileage_at_issue=1000,
+            fuel_level_at_issue=Decimal("80.00"),
+        )
+
+        with self.assertRaises(ValidationError):
+            record_return(
+                contract_id=contract.pk,
+                returned_at=self.end,
+                mileage_at_return=999,
+                fuel_level_at_return=Decimal("80.00"),
+            )
+
+        self.assertFalse(RentalReturn.objects.filter(contract=contract).exists())
+        self.assertFalse(ContractCharge.objects.filter(contract=contract).exists())
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, RentalContract.Status.IN_RENT)
 
     def test_services_and_return_charges_are_persisted(self):
         contract = create_rental_contract(

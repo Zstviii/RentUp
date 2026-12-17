@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from apps.clients.models import Client
@@ -116,6 +117,31 @@ def _has_blocking_overlap(*, vehicle_id, starts_at, ends_at):
     ).exists()
 
 
+def _available_vehicle_ids(*, vehicle_class, starts_at, ends_at):
+    blocking_contracts = RentalContract.objects.filter(
+        vehicle_id=OuterRef("pk"),
+        status__in=(
+            RentalContract.Status.CONFIRMED,
+            RentalContract.Status.IN_RENT,
+        ),
+        starts_at__lt=ends_at,
+        ends_at__gt=starts_at,
+    )
+
+    return (
+        Vehicle.objects.filter(
+            status=Vehicle.Status.READY,
+            vehicle_class=vehicle_class,
+            tariff__vehicle_class=vehicle_class,
+            tariff__is_active=True,
+        )
+        .annotate(has_blocking_contract=Exists(blocking_contracts))
+        .filter(has_blocking_contract=False)
+        .order_by("registration_number")
+        .values_list("pk", flat=True)
+    )
+
+
 def _service_total(*, service, quantity, service_days):
     billing_period = (
         service_days
@@ -157,24 +183,12 @@ def create_rental_contract(
         )
 
     candidate_ids = list(
-        Vehicle.objects.filter(
-            status=Vehicle.Status.READY,
+        _available_vehicle_ids(
             vehicle_class=vehicle_class,
-            tariff__vehicle_class=vehicle_class,
-            tariff__is_active=True,
-        )
-        .order_by("registration_number")
-        .values_list("pk", flat=True)
-    )
-    candidate_ids = [
-        vehicle_id
-        for vehicle_id in candidate_ids
-        if not _has_blocking_overlap(
-            vehicle_id=vehicle_id,
             starts_at=starts_at,
             ends_at=ends_at,
         )
-    ]
+    )
 
     if not candidate_ids:
         raise ValidationError(
