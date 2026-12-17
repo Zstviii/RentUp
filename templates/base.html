@@ -1,0 +1,31 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}RentUp{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'clients/site.css' %}">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="{% url 'home' %}">RentUp</a>
+        <nav aria-label="Основная навигация">
+            <a href="{% url 'clients:list' %}">Клиенты</a>
+            <a href="{% url 'contracts:list' %}">Договоры</a>
+            <a class="nav-action" href="{% url 'contracts:create' %}">Новый договор</a>
+        </nav>
+    </header>
+
+    <main class="page-shell">
+        {% if messages %}
+            <div class="messages" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message message-{{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

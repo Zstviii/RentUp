@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}RentUp — прокат автомобилей{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Рабочее пространство</p>
+        <h1>Аренда автомобилей</h1>
+        <p class="muted">Клиенты, автопарк и договоры в одном месте.</p>
+    </div>
+    <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить аренду</a>
+</section>
+
+<section class="stats-grid" aria-label="Сводка">
+    <a class="stat-card" href="{% url 'clients:list' %}">
+        <span class="stat-label">Клиенты</span>
+        <strong>{{ client_count }}</strong>
+        <span class="stat-link">Открыть список</span>
+    </a>
+    <a class="stat-card" href="{% url 'contracts:list' %}">
+        <span class="stat-label">Договоры в работе</span>
+        <strong>{{ active_contract_count }}</strong>
+        <span class="stat-link">Открыть договоры</span>
+    </a>
+    <div class="stat-card">
+        <span class="stat-label">Автомобили</span>
+        <strong>{{ vehicle_count }}</strong>
+        <span class="stat-link">Всего в системе</span>
+    </div>
+</section>
+
+<section class="action-panel">
+    <div>
+        <h2>Начать работу</h2>
+        <p class="muted">Найдите клиента или оформите договор аренды.</p>
+    </div>
+    <div class="action-links">
+        <a class="button button-secondary" href="{% url 'clients:create' %}">Добавить клиента</a>
+        <a class="button button-secondary" href="{% url 'contracts:list' %}">Посмотреть договоры</a>
+    </div>
+</section>
+{% endblock %}

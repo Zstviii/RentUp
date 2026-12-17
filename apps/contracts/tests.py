@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.clients.models import Client
@@ -357,3 +358,98 @@ class RentalContractPersistenceTests(TestCase):
                 final_amount=Decimal("5300.00"),
             ).exists()
         )
+
+    def test_rental_scenario_runs_through_client_and_contract_screens(self):
+        client_response = self.client.post(
+            reverse("clients:create"),
+            {
+                "first_name": "Мария",
+                "last_name": "Сценариева",
+                "phone": "+70000000011",
+                "email": "maria@example.test",
+                "document_type": "passport",
+                "document_number": "UI-CLIENT-001",
+                "driving_license_number": "UI-LICENSE-001",
+                "driving_license_expires_on": (
+                    self.end.date() + timedelta(days=1)
+                ).isoformat(),
+            },
+        )
+        self.assertEqual(client_response.status_code, 302)
+        client_record = Client.objects.get(document_number="UI-CLIENT-001")
+
+        contract_response = self.client.post(
+            reverse("contracts:create"),
+            {
+                "client": client_record.pk,
+                "vehicle_class": "economy",
+                "starts_at": self.start.strftime("%Y-%m-%dT%H:%M"),
+                "ends_at": self.end.strftime("%Y-%m-%dT%H:%M"),
+                "deposit": "500.00",
+                "discount_amount": "0.00",
+                "services": [
+                    self.per_contract_service.pk,
+                    self.per_day_service.pk,
+                ],
+            },
+        )
+        self.assertEqual(contract_response.status_code, 302)
+        contract = RentalContract.objects.get(client=client_record)
+
+        issue_response = self.client.post(
+            reverse("contracts:detail", args=[contract.pk]),
+            {
+                "action": "issue",
+                "issued_at": self.start.strftime("%Y-%m-%dT%H:%M"),
+                "mileage_at_issue": "1000",
+                "fuel_level_at_issue": "80.00",
+                "condition_notes": "Без замечаний",
+            },
+        )
+        self.assertEqual(issue_response.status_code, 302)
+
+        return_time = self.end + timedelta(minutes=45)
+        return_response = self.client.post(
+            reverse("contracts:detail", args=[contract.pk]),
+            {
+                "action": "return",
+                "returned_at": return_time.strftime("%Y-%m-%dT%H:%M"),
+                "mileage_at_return": "1050",
+                "fuel_level_at_return": "70.00",
+                "damage_charges": "0.00",
+                "condition_notes": "Автомобиль принят",
+            },
+        )
+        self.assertEqual(return_response.status_code, 302)
+
+        contract.refresh_from_db()
+        rental_return = RentalReturn.objects.get(contract=contract)
+        self.assertEqual(contract.status, RentalContract.Status.CLOSED)
+        self.assertEqual(rental_return.final_amount, Decimal("5300.00"))
+        self.assertContains(
+            self.client.get(reverse("contracts:detail", args=[contract.pk])),
+            "Итог возврата",
+        )
+
+    def test_contract_screen_shows_license_error_and_saves_nothing(self):
+        self.client_record.driving_license_expires_on = self.start.date() - timedelta(
+            days=1
+        )
+        self.client_record.save(update_fields=["driving_license_expires_on"])
+
+        response = self.client.post(
+            reverse("contracts:create"),
+            {
+                "client": self.client_record.pk,
+                "vehicle_class": "economy",
+                "starts_at": self.start.strftime("%Y-%m-%dT%H:%M"),
+                "ends_at": self.end.strftime("%Y-%m-%dT%H:%M"),
+                "deposit": "0.00",
+                "discount_amount": "0.00",
+                "services": [],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Водительское удостоверение должно действовать")
+        self.assertFalse(RentalContract.objects.exists())

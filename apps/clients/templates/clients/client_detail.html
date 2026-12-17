@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}{{ client.last_name }} {{ client.first_name }} — RentUp{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs"><a href="{% url 'clients:list' %}">Клиенты</a><span>/</span><span>{{ client.last_name }} {{ client.first_name }}</span></div>
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Карточка клиента</p>
+        <h1>{{ client.last_name }} {{ client.first_name }}</h1>
+    </div>
+    <div class="action-links">
+        <a class="button button-secondary" href="{% url 'clients:edit' client_id=client.pk %}">Редактировать</a>
+        <a class="button button-primary" href="{% url 'contracts:create' %}?client_id={{ client.pk }}">Новый договор</a>
+    </div>
+</section>
+
+<section class="detail-grid">
+    <article class="panel">
+        <h2>Контактные данные</h2>
+        <dl class="detail-list">
+            <div><dt>Телефон</dt><dd>{{ client.phone }}</dd></div>
+            <div><dt>Электронная почта</dt><dd>{{ client.email|default:"Не указана" }}</dd></div>
+            <div><dt>Документ</dt><dd>{{ client.document_type }} · {{ client.document_number }}</dd></div>
+            <div><dt>Водительское удостоверение</dt><dd>{{ client.driving_license_number }}</dd></div>
+            <div><dt>Действует до</dt><dd>{{ client.driving_license_expires_on|date:"d.m.Y" }}</dd></div>
+        </dl>
+    </article>
+
+    <article class="panel">
+        <div class="section-heading"><h2>Договоры</h2><span class="count-pill">{{ contracts|length }}</span></div>
+        {% if contracts %}
+            <ul class="record-list">
+                {% for contract in contracts %}
+                    <li>
+                        <a href="{% url 'contracts:detail' contract_id=contract.pk %}">Договор №{{ contract.pk }}</a>
+                        <span>{{ contract.get_status_display }}</span>
+                        <small>{{ contract.vehicle }}</small>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">У клиента пока нет договоров.</p>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

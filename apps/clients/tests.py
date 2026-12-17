@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.clients.models import Client
@@ -69,6 +70,28 @@ class ClientStorageTests(TestCase):
         self.assertEqual(updated_client.pk, saved_client.pk)
         self.assertEqual(saved_client.last_name, "Петрова")
         self.assertEqual(saved_client.phone, "+70000000002")
+
+    def test_client_edit_screen_updates_saved_profile(self):
+        response = self.client.post(
+            reverse("clients:edit", args=[self.client_record.pk]),
+            {
+                "first_name": "Анна",
+                "last_name": "Сидорова",
+                "phone": "+70000000004",
+                "email": "anna.new@example.test",
+                "document_type": "Passport",
+                "document_number": "AB123456",
+                "driving_license_number": "LIC-001",
+                "driving_license_expires_on": (
+                    timezone.localdate() + timedelta(days=365)
+                ).isoformat(),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        saved_client = get_client(client_id=self.client_record.pk)
+        self.assertEqual(saved_client.last_name, "Сидорова")
+        self.assertEqual(saved_client.phone, "+70000000004")
 
     def test_duplicate_document_is_rejected_case_insensitively(self):
         with self.assertRaises(ValidationError):

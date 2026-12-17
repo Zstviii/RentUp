@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Клиенты — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Клиентская база</p>
+        <h1>Клиенты</h1>
+        <p class="muted">Поиск по имени, телефону и документу.</p>
+    </div>
+    <a class="button button-primary" href="{% url 'clients:create' %}">Добавить клиента</a>
+</section>
+
+<form class="search-bar" method="get">
+    <label class="visually-hidden" for="client-search">Найти клиента</label>
+    <input id="client-search" type="search" name="q" value="{{ query }}" placeholder="Имя, телефон или номер документа">
+    <button class="button button-secondary" type="submit">Найти</button>
+</form>
+
+<section class="panel">
+    {% if clients %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Клиент</th>
+                        <th>Телефон</th>
+                        <th>Документ</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for client in clients %}
+                        <tr>
+                            <td><a class="table-link" href="{% url 'clients:detail' client_id=client.pk %}">{{ client.last_name }} {{ client.first_name }}</a></td>
+                            <td>{{ client.phone }}</td>
+                            <td>{{ client.document_type }} · {{ client.document_number }}</td>
+                            <td><a href="{% url 'clients:edit' client_id=client.pk %}">Изменить</a></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>{% if query %}Ничего не найдено{% else %}Клиентов пока нет{% endif %}</h2>
+            <p class="muted">{% if query %}Измените поисковый запрос или очистите фильтр.{% else %}Добавьте клиента, чтобы оформить первый договор.{% endif %}</p>
+            {% if not query %}<a class="button button-primary" href="{% url 'clients:create' %}">Добавить клиента</a>{% endif %}
+        </div>
+    {% endif %}
+</section>
+{% endblock %}
