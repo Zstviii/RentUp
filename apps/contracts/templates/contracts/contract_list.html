@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Договоры — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Аренда</p>
+        <h1>Договоры</h1>
+        <p class="muted">Бронирования, выдачи и возвраты автомобилей.</p>
+    </div>
+    <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>
+</section>
+
+<form class="filter-bar" method="get">
+    <label for="status-filter">Статус</label>
+    <select id="status-filter" name="status">
+        <option value="">Все статусы</option>
+        {% for value, label in statuses %}
+            <option value="{{ value }}"{% if selected_status == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <button class="button button-secondary" type="submit">Применить</button>
+</form>
+
+<section class="panel">
+    {% if contracts %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Договор</th>
+                        <th>Клиент</th>
+                        <th>Автомобиль</th>
+                        <th>Период</th>
+                        <th>Статус</th>
+                        <th>Сумма</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for contract in contracts %}
+                        <tr>
+                            <td><a class="table-link" href="{% url 'contracts:detail' contract_id=contract.pk %}">№{{ contract.pk }}</a></td>
+                            <td><a href="{% url 'clients:detail' client_id=contract.client_id %}">{{ contract.client }}</a></td>
+                            <td>{{ contract.vehicle }}</td>
+                            <td>{{ contract.starts_at|date:"d.m.Y H:i" }} — {{ contract.ends_at|date:"d.m.Y H:i" }}</td>
+                            <td><span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span></td>
+                            <td>{{ contract.estimated_amount }} ₽</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>Договоров пока нет</h2>
+            <p class="muted">Создайте договор аренды, чтобы начать сценарий выдачи и возврата.</p>
+            <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

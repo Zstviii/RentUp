@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Новый договор — RentUp{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs"><a href="{% url 'contracts:list' %}">Договоры</a><span>/</span><span>Новый договор</span></div>
+<section class="form-page">
+    <div class="page-heading compact-heading">
+        <div>
+            <p class="eyebrow">Оформление аренды</p>
+            <h1>Новый договор</h1>
+        </div>
+    </div>
+
+    {% if not has_clients %}
+        <div class="notice notice-warning">Сначала добавьте клиента. <a href="{% url 'clients:create' %}">Создать карточку клиента</a></div>
+    {% endif %}
+    {% if not has_vehicle_classes %}
+        <div class="notice notice-warning">Нет автомобилей с активным тарифом и статусом «Готов к аренде».</div>
+    {% endif %}
+
+    {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+    <form class="panel form-panel" method="post" novalidate>
+        {% csrf_token %}
+        <div class="form-grid">
+            {% for field in form %}
+                {% if field.name != "services" %}
+                    <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+
+        <fieldset class="service-picker">
+            <legend>{{ form.services.label }}</legend>
+            {% if form.services.field.queryset %}
+                <div class="checkbox-list">
+                    {% for checkbox in form.services %}
+                        <label class="checkbox-option">{{ checkbox.tag }}<span>{{ checkbox.choice_label }}</span></label>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="muted">Активных дополнительных услуг нет.</p>
+            {% endif %}
+            {% for error in form.services.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+        </fieldset>
+
+        <div class="form-actions">
+            <button class="button button-primary" type="submit"{% if not has_clients or not has_vehicle_classes %} disabled{% endif %}>Создать договор</button>
+            <a class="button button-quiet" href="{% url 'contracts:list' %}">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}
