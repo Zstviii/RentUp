@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.clients.models import Client
 from apps.contracts.models import ContractCharge, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.fleet.models import Vehicle
@@ -67,6 +68,116 @@ def _money(value):
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def _calculate_return_breakdown(
+    *,
+    contract,
+    issue,
+    returned_at,
+    fuel_level_at_return,
+    damage_charges,
+    contract_services,
+):
+    service_lines = [
+        ServiceLine(
+            name=item.service_name,
+            billing_type=item.billing_type,
+            unit_price=item.unit_price,
+            quantity=item.quantity,
+        )
+        for item in contract_services
+    ]
+
+    return calculate_rental_cost(
+        rental_start_at=issue.issued_at,
+        rental_end_at=returned_at,
+        planned_return_at=contract.ends_at,
+        daily_rate=_get_contract_rate(
+            contract,
+            snapshot_field="tariff_daily_rate",
+            tariff_field="daily_rate",
+        ),
+        hourly_rate=_get_contract_rate(
+            contract,
+            snapshot_field="tariff_hourly_rate",
+            tariff_field="hourly_rate",
+        ),
+        late_fee_per_hour=_get_contract_rate(
+            contract,
+            snapshot_field="tariff_late_fee_per_hour",
+            tariff_field="late_fee_per_hour",
+        ),
+        services=service_lines,
+        issue_fuel_level=issue.fuel_level_at_issue,
+        return_fuel_level=fuel_level_at_return,
+        fuel_fee_per_percent=_get_contract_rate(
+            contract,
+            snapshot_field="tariff_fuel_fee_per_percent",
+            tariff_field="fuel_fee_per_percent",
+        ),
+        damage_charges=damage_charges,
+        discount_amount=contract.discount_amount,
+    )
+
+
+def _create_service_charges(*, contract, contract_services, service_days):
+    for item in contract_services:
+        billing_period = service_days if item.billing_type == "per_day" else 1
+        item.total_amount = _money(
+            item.unit_price * item.quantity * Decimal(billing_period)
+        )
+        item.save(update_fields=["total_amount"])
+
+        ContractCharge.objects.create(
+            contract=contract,
+            contract_service=item,
+            charge_type=ContractCharge.ChargeType.SERVICE,
+            description=f"Услуга: {item.service_name}",
+            quantity=item.quantity,
+            unit_price=item.unit_price,
+            amount=item.total_amount,
+        )
+
+
+def _create_additional_charges(*, contract, breakdown, condition_notes):
+    if breakdown.late_fee_amount > 0:
+        ContractCharge.objects.create(
+            contract=contract,
+            charge_type=ContractCharge.ChargeType.LATE_FEE,
+            description="Штраф за просрочку возврата",
+            quantity=Decimal(breakdown.late_hours),
+            unit_price=_get_contract_rate(
+                contract,
+                snapshot_field="tariff_late_fee_per_hour",
+                tariff_field="late_fee_per_hour",
+            ),
+            amount=breakdown.late_fee_amount,
+        )
+
+    if breakdown.fuel_fee_amount > 0:
+        ContractCharge.objects.create(
+            contract=contract,
+            charge_type=ContractCharge.ChargeType.FUEL,
+            description="Недостача топлива",
+            quantity=breakdown.fuel_shortage_percent,
+            unit_price=_get_contract_rate(
+                contract,
+                snapshot_field="tariff_fuel_fee_per_percent",
+                tariff_field="fuel_fee_per_percent",
+            ),
+            amount=breakdown.fuel_fee_amount,
+        )
+
+    if breakdown.damage_charges > 0:
+        ContractCharge.objects.create(
+            contract=contract,
+            charge_type=ContractCharge.ChargeType.DAMAGE,
+            description=condition_notes or "Начисление за повреждение",
+            quantity=Decimal("1.00"),
+            unit_price=breakdown.damage_charges,
+            amount=breakdown.damage_charges,
+        )
+
+
 def record_issue(
     *,
     contract_id,
@@ -94,6 +205,13 @@ def record_issue(
         if contract.status != RentalContract.Status.CONFIRMED:
             raise ValidationError(
                 "Выдать можно только автомобиль по подтверждённому договору."
+            )
+
+        client = Client.objects.get(pk=contract.client_id)
+        license_valid_through = timezone.localtime(contract.ends_at).date()
+        if not client.has_valid_license(license_valid_through):
+            raise ValidationError(
+                "Водительское удостоверение должно действовать до окончания аренды."
             )
 
         if RentalIssue.objects.filter(contract=contract).exists():
@@ -176,8 +294,8 @@ def record_return(
         if RentalReturn.objects.filter(contract=contract).exists():
             raise ValidationError("Для этого договора возврат уже записан.")
 
-        if returned_at < issue.issued_at:
-            raise ValidationError("Время возврата не может быть раньше времени выдачи.")
+        if returned_at <= issue.issued_at:
+            raise ValidationError("Время возврата должно быть позже времени выдачи.")
 
         if mileage_at_return < issue.mileage_at_issue:
             raise ValidationError(
@@ -192,105 +310,24 @@ def record_return(
             )
 
         contract_services = list(contract.service_items.select_for_update())
-        service_lines = [
-            ServiceLine(
-                name=item.service_name,
-                billing_type=item.billing_type,
-                unit_price=item.unit_price,
-                quantity=item.quantity,
-            )
-            for item in contract_services
-        ]
-
-        breakdown = calculate_rental_cost(
-            rental_start_at=issue.issued_at,
-            rental_end_at=returned_at,
-            planned_return_at=contract.ends_at,
-            daily_rate=_get_contract_rate(
-                contract,
-                snapshot_field="tariff_daily_rate",
-                tariff_field="daily_rate",
-            ),
-            hourly_rate=_get_contract_rate(
-                contract,
-                snapshot_field="tariff_hourly_rate",
-                tariff_field="hourly_rate",
-            ),
-            late_fee_per_hour=_get_contract_rate(
-                contract,
-                snapshot_field="tariff_late_fee_per_hour",
-                tariff_field="late_fee_per_hour",
-            ),
-            services=service_lines,
-            issue_fuel_level=issue.fuel_level_at_issue,
-            return_fuel_level=fuel_level_at_return,
-            fuel_fee_per_percent=_get_contract_rate(
-                contract,
-                snapshot_field="tariff_fuel_fee_per_percent",
-                tariff_field="fuel_fee_per_percent",
-            ),
+        breakdown = _calculate_return_breakdown(
+            contract=contract,
+            issue=issue,
+            returned_at=returned_at,
+            fuel_level_at_return=fuel_level_at_return,
             damage_charges=damage_charges,
-            discount_amount=contract.discount_amount,
+            contract_services=contract_services,
         )
-
-        for item in contract_services:
-            billing_period = (
-                breakdown.service_days
-                if item.billing_type == "per_day"
-                else 1
-            )
-            item.total_amount = _money(
-                item.unit_price * item.quantity * Decimal(billing_period)
-            )
-            item.save(update_fields=["total_amount"])
-
-            ContractCharge.objects.create(
-                contract=contract,
-                contract_service=item,
-                charge_type=ContractCharge.ChargeType.SERVICE,
-                description=f"Услуга: {item.service_name}",
-                quantity=item.quantity,
-                unit_price=item.unit_price,
-                amount=item.total_amount,
-            )
-
-        if breakdown.late_fee_amount > 0:
-            ContractCharge.objects.create(
-                contract=contract,
-                charge_type=ContractCharge.ChargeType.LATE_FEE,
-                description="Штраф за просрочку возврата",
-                quantity=Decimal(breakdown.late_hours),
-                unit_price=_get_contract_rate(
-                    contract,
-                    snapshot_field="tariff_late_fee_per_hour",
-                    tariff_field="late_fee_per_hour",
-                ),
-                amount=breakdown.late_fee_amount,
-            )
-
-        if breakdown.fuel_fee_amount > 0:
-            ContractCharge.objects.create(
-                contract=contract,
-                charge_type=ContractCharge.ChargeType.FUEL,
-                description="Недостача топлива",
-                quantity=breakdown.fuel_shortage_percent,
-                unit_price=_get_contract_rate(
-                    contract,
-                    snapshot_field="tariff_fuel_fee_per_percent",
-                    tariff_field="fuel_fee_per_percent",
-                ),
-                amount=breakdown.fuel_fee_amount,
-            )
-
-        if breakdown.damage_charges > 0:
-            ContractCharge.objects.create(
-                contract=contract,
-                charge_type=ContractCharge.ChargeType.DAMAGE,
-                description=condition_notes or "Начисление за повреждение",
-                quantity=Decimal("1.00"),
-                unit_price=breakdown.damage_charges,
-                amount=breakdown.damage_charges,
-            )
+        _create_service_charges(
+            contract=contract,
+            contract_services=contract_services,
+            service_days=breakdown.service_days,
+        )
+        _create_additional_charges(
+            contract=contract,
+            breakdown=breakdown,
+            condition_notes=condition_notes,
+        )
 
         rental_return = RentalReturn.objects.create(
             contract=contract,
