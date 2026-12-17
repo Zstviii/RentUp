@@ -2,9 +2,12 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 
 
+def service_error_messages(error):
+    if isinstance(error, ValidationError):
+        return error.messages
+    return [str(error)]
+
+
 def add_service_error(request, error):
-    error_messages = (
-        error.messages if isinstance(error, ValidationError) else [str(error)]
-    )
-    for error_message in error_messages:
+    for error_message in service_error_messages(error):
         messages.error(request, error_message)

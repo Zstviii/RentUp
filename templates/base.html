@@ -13,6 +13,8 @@
         <nav aria-label="Основная навигация">
             <a href="{% url 'clients:list' %}">Клиенты</a>
             <a href="{% url 'contracts:list' %}">Договоры</a>
+            <a href="{% url 'analytics:dashboard' %}">Аналитика</a>
+            <a href="{% url 'audit:list' %}">Журнал</a>
             <a class="nav-action" href="{% url 'contracts:create' %}">Новый договор</a>
         </nav>
     </header>

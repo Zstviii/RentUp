@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Журнал действий — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">История операций</p>
+        <h1>Журнал действий</h1>
+        <p class="muted">Записи сохраняются в базе данных вместе с результатом и изменёнными значениями.</p>
+    </div>
+</section>
+
+<form class="filter-panel" method="get">
+    <div class="filter-grid">
+        {% for field in form %}
+            <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            </div>
+        {% endfor %}
+    </div>
+    <div class="form-actions">
+        <button class="button button-secondary" type="submit">Применить фильтры</button>
+        <a class="button button-quiet" href="{% url 'audit:list' %}">Сбросить</a>
+    </div>
+</form>
+
+<section class="panel">
+    <div class="section-heading"><h2>Записи</h2><span class="result-count">Найдено: {{ result_count }}</span></div>
+    {% if entries %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Дата и время</th><th>Действие</th><th>Объект</th><th>Результат</th><th>Пользователь</th><th>Изменения</th></tr>
+                </thead>
+                <tbody>
+                    {% for entry in entries %}
+                        <tr>
+                            <td>{{ entry.created_at|date:"d.m.Y H:i:s" }}</td>
+                            <td>{{ entry.get_action_display }}</td>
+                            <td>{{ entry.object_label }}{% if entry.object_id %}<small class="muted">ID {{ entry.object_id }}</small>{% endif %}</td>
+                            <td><span class="status-pill status-{{ entry.result }}">{{ entry.get_result_display }}</span>{% if entry.message %}<small>{{ entry.message }}</small>{% endif %}</td>
+                            <td>{% if entry.actor %}{{ entry.actor.get_full_name|default:entry.actor.username }}{% else %}—{% endif %}</td>
+                            <td>
+                                {% if entry.previous_values %}<details><summary>Предыдущие</summary><pre>{{ entry.previous_values|pprint }}</pre></details>{% endif %}
+                                {% if entry.new_values %}<details><summary>Новые</summary><pre>{{ entry.new_values|pprint }}</pre></details>{% endif %}
+                                {% if not entry.previous_values and not entry.new_values %}—{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state"><h2>Записей не найдено</h2><p class="muted">Сбросьте фильтры или измените условия поиска.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

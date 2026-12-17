@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.clients.models import Client
+from apps.audit.models import AuditEntry
 from apps.contracts.models import AdditionalService, ContractCharge, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.contracts.services import ServiceSelection, create_rental_contract
@@ -453,3 +454,46 @@ class RentalContractPersistenceTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Водительское удостоверение должно действовать")
         self.assertFalse(RentalContract.objects.exists())
+        self.assertTrue(
+            AuditEntry.objects.filter(
+                action=AuditEntry.Action.CONTRACT_CREATED,
+                result=AuditEntry.Result.FAILURE,
+            ).exists()
+        )
+
+    def test_contract_filters_and_csv_export_share_the_same_result_set(self):
+        create_rental_contract(
+            client_id=self.client_record.pk,
+            vehicle_class="economy",
+            starts_at=self.start,
+            ends_at=self.end,
+        )
+        parameters = {
+            "q": "Тестовый",
+            "status": RentalContract.Status.CONFIRMED,
+            "vehicle_class": "economy",
+            "starts_from": self.start.date().isoformat(),
+            "starts_to": self.start.date().isoformat(),
+            "amount_min": "3600.00",
+            "amount_max": "3700.00",
+            "sort_by": "estimated_amount",
+            "order": "asc",
+        }
+
+        listing = self.client.get(reverse("contracts:list"), parameters)
+        export = self.client.get(reverse("contracts:export"), parameters)
+
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.context["result_count"], 1)
+        self.assertContains(listing, "Найдено: 1")
+        self.assertEqual(export.status_code, 200)
+        self.assertIn("Расчётная сумма", export.content.decode("utf-8-sig"))
+
+    def test_contract_search_without_matches_shows_zero_count(self):
+        response = self.client.get(
+            reverse("contracts:list"),
+            {"q": "регистрационный номер которого нет"},
+        )
+
+        self.assertContains(response, "По заданным условиям договоры не найдены")
+        self.assertContains(response, "Найдено: 0")

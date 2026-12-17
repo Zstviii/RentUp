@@ -1,0 +1,82 @@
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.audit.models import AuditEntry
+from apps.clients.services import create_client, update_client
+
+
+class AuditJournalTests(TestCase):
+    def setUp(self):
+        self.client_record = create_client(
+            first_name="Елена",
+            last_name="Журналова",
+            phone="+70000000077",
+            document_type="TEST",
+            document_number="AUDIT-CLIENT-001",
+            driving_license_number="AUDIT-LIC-001",
+            driving_license_expires_on=timezone.localdate() + timedelta(days=365),
+        )
+
+    def test_client_changes_store_previous_and_new_values(self):
+        user = get_user_model().objects.create_user(
+            username="audit-operator",
+            password="test-password-only",
+            first_name="Тестовый",
+            last_name="Оператор",
+        )
+        update_client(
+            client_id=self.client_record.pk,
+            first_name="Елена",
+            last_name="Обновлённая",
+            phone="+70000000078",
+            document_type="TEST",
+            document_number="AUDIT-CLIENT-001",
+            driving_license_number="AUDIT-LIC-001",
+            driving_license_expires_on=timezone.localdate() + timedelta(days=730),
+            actor=user,
+        )
+
+        entry = AuditEntry.objects.get(action=AuditEntry.Action.CLIENT_UPDATED)
+        self.assertEqual(entry.actor, user)
+        self.assertEqual(entry.result, AuditEntry.Result.SUCCESS)
+        self.assertEqual(entry.previous_values["last_name"], "Журналова")
+        self.assertEqual(entry.new_values["last_name"], "Обновлённая")
+        self.assertEqual(entry.previous_values["phone"], "+70000000077")
+        self.assertEqual(entry.new_values["phone"], "+70000000078")
+
+    def test_activity_page_filters_saved_entries(self):
+        update_client(
+            client_id=self.client_record.pk,
+            first_name="Елена",
+            last_name="Обновлённая",
+            phone="+70000000079",
+            document_type="TEST",
+            document_number="AUDIT-CLIENT-001",
+            driving_license_number="AUDIT-LIC-001",
+            driving_license_expires_on=timezone.localdate() + timedelta(days=730),
+        )
+
+        response = self.client.get(
+            reverse("audit:list"),
+            {
+                "action": AuditEntry.Action.CLIENT_UPDATED,
+                "object_type": "client",
+                "result": AuditEntry.Result.SUCCESS,
+                "q": "Обновлённая",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["result_count"], 1)
+        self.assertContains(response, "Обновлённая")
+
+    def test_new_client_entry_is_persisted_without_optional_user(self):
+        entry = AuditEntry.objects.get(action=AuditEntry.Action.CLIENT_CREATED)
+
+        self.assertIsNone(entry.actor)
+        self.assertEqual(entry.object_id, str(self.client_record.pk))
+        self.assertEqual(entry.new_values["document_number"], "AUDIT-CLIENT-001")

@@ -1,18 +1,23 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_GET
 
+from apps.audit.models import AuditEntry
+from apps.audit.services import record_failure
 from apps.clients.models import Client
-from apps.contracts.forms import RentalContractForm
+from apps.contracts.forms import ContractFilterForm, RentalContractForm
 from apps.contracts.models import RentalContract
+from apps.contracts.queries import filter_contracts
 from apps.contracts.services import ServiceSelection, create_rental_contract
 from apps.fleet.models import Vehicle
 from apps.returns.forms import RentalIssueForm, RentalReturnForm
 from apps.returns.models import RentalIssue, RentalReturn
 from apps.returns.services import get_contract_history, record_issue, record_return
-from config.utils import add_service_error
+from config.utils import add_service_error, service_error_messages
+from config.csv_exports import csv_download
 
 
 def _aware_datetime(value):
@@ -23,27 +28,68 @@ def _aware_datetime(value):
 
 @require_GET
 def contract_list(request):
-    contracts = RentalContract.objects.select_related(
-        "client",
-        "vehicle",
-    ).order_by("-created_at", "-pk")
-    status = request.GET.get("status", "")
-    valid_statuses = {value for value, _ in RentalContract.Status.choices}
-    if status:
-        if status in valid_statuses:
-            contracts = contracts.filter(status=status)
-        else:
-            messages.error(request, "Выбран неизвестный статус договора.")
-            status = ""
+    form = ContractFilterForm(request.GET)
+    contracts = RentalContract.objects.select_related("client", "vehicle", "tariff")
+    if form.is_valid():
+        contracts = filter_contracts(form.cleaned_data)
 
     return render(
         request,
         "contracts/contract_list.html",
         {
             "contracts": contracts,
-            "selected_status": status,
-            "statuses": RentalContract.Status.choices,
+            "form": form,
+            "result_count": contracts.count(),
         },
+    )
+
+
+@require_GET
+def contract_export(request):
+    form = ContractFilterForm(request.GET)
+    if not form.is_valid():
+        return HttpResponseBadRequest(
+            "Проверьте параметры фильтрации перед экспортом.",
+            content_type="text/plain; charset=utf-8",
+        )
+
+    contracts = filter_contracts(form.cleaned_data)
+    rows = (
+        (
+            contract.pk,
+            contract.client.last_name,
+            contract.client.first_name,
+            contract.client.phone,
+            contract.vehicle.registration_number,
+            contract.vehicle.make,
+            contract.vehicle.model,
+            contract.vehicle.vehicle_class,
+            contract.starts_at,
+            contract.ends_at,
+            contract.get_status_display(),
+            contract.estimated_amount,
+            contract.deposit,
+        )
+        for contract in contracts
+    )
+    return csv_download(
+        filename="contracts.csv",
+        headers=(
+            "ID договора",
+            "Фамилия клиента",
+            "Имя клиента",
+            "Телефон",
+            "Регистрационный номер",
+            "Марка",
+            "Модель",
+            "Класс автомобиля",
+            "Начало аренды",
+            "Окончание аренды",
+            "Статус",
+            "Расчётная сумма",
+            "Залог",
+        ),
+        rows=rows,
     )
 
 
@@ -72,6 +118,7 @@ def contract_create(request):
                 deposit=data["deposit"],
                 discount_amount=data["discount_amount"],
                 services=service_selections,
+                actor=request.user,
             )
         except (
             Client.DoesNotExist,
@@ -80,9 +127,24 @@ def contract_create(request):
             Vehicle.DoesNotExist,
         ) as error:
             add_service_error(request, error)
+            record_failure(
+                action=AuditEntry.Action.CONTRACT_CREATED,
+                object_type="rental_contract",
+                object_label="Новый договор аренды",
+                actor=request.user,
+                message="; ".join(service_error_messages(error)),
+            )
         else:
             messages.success(request, "Договор создан и сохранён.")
             return redirect("contracts:detail", contract_id=contract.pk)
+    elif request.method == "POST":
+        record_failure(
+            action=AuditEntry.Action.CONTRACT_CREATED,
+            object_type="rental_contract",
+            object_label="Новый договор аренды",
+            actor=request.user,
+            message=form.errors.as_text(),
+        )
 
     return render(
         request,
@@ -117,9 +179,18 @@ def contract_detail(request, contract_id):
                         mileage_at_issue=data["mileage_at_issue"],
                         fuel_level_at_issue=data["fuel_level_at_issue"],
                         condition_notes=data["condition_notes"],
+                        actor=request.user,
                     )
                 except RentalContract.DoesNotExist:
                     messages.error(request, "Договор больше не существует.")
+                    record_failure(
+                        action=AuditEntry.Action.VEHICLE_ISSUED,
+                        object_type="rental_contract",
+                        object_id=contract.pk,
+                        object_label=f"Договор №{contract.pk}",
+                        actor=request.user,
+                        message="Договор больше не существует.",
+                    )
                     return redirect("contracts:list")
                 except (
                     Client.DoesNotExist,
@@ -128,9 +199,26 @@ def contract_detail(request, contract_id):
                     Vehicle.DoesNotExist,
                 ) as error:
                     add_service_error(request, error)
+                    record_failure(
+                        action=AuditEntry.Action.VEHICLE_ISSUED,
+                        object_type="rental_contract",
+                        object_id=contract.pk,
+                        object_label=f"Договор №{contract.pk}",
+                        actor=request.user,
+                        message="; ".join(service_error_messages(error)),
+                    )
                 else:
                     messages.success(request, "Выдача автомобиля записана.")
                     return redirect("contracts:detail", contract_id=contract.pk)
+            else:
+                record_failure(
+                    action=AuditEntry.Action.VEHICLE_ISSUED,
+                    object_type="rental_contract",
+                    object_id=contract.pk,
+                    object_label=f"Договор №{contract.pk}",
+                    actor=request.user,
+                    message=issue_form.errors.as_text(),
+                )
         elif action == "return":
             return_form = RentalReturnForm(request.POST)
             if return_form.is_valid():
@@ -144,9 +232,18 @@ def contract_detail(request, contract_id):
                         damage_charges=data["damage_charges"],
                         needs_maintenance=data["needs_maintenance"],
                         condition_notes=data["condition_notes"],
+                        actor=request.user,
                     )
                 except RentalContract.DoesNotExist:
                     messages.error(request, "Договор больше не существует.")
+                    record_failure(
+                        action=AuditEntry.Action.VEHICLE_RETURNED,
+                        object_type="rental_contract",
+                        object_id=contract.pk,
+                        object_label=f"Договор №{contract.pk}",
+                        actor=request.user,
+                        message="Договор больше не существует.",
+                    )
                     return redirect("contracts:list")
                 except (
                     Client.DoesNotExist,
@@ -155,6 +252,14 @@ def contract_detail(request, contract_id):
                     Vehicle.DoesNotExist,
                 ) as error:
                     add_service_error(request, error)
+                    record_failure(
+                        action=AuditEntry.Action.VEHICLE_RETURNED,
+                        object_type="rental_contract",
+                        object_id=contract.pk,
+                        object_label=f"Договор №{contract.pk}",
+                        actor=request.user,
+                        message="; ".join(service_error_messages(error)),
+                    )
                 else:
                     messages.success(
                         request,
@@ -162,6 +267,15 @@ def contract_detail(request, contract_id):
                         f"Итоговая сумма — {rental_return.final_amount} ₽.",
                     )
                     return redirect("contracts:detail", contract_id=contract.pk)
+            else:
+                record_failure(
+                    action=AuditEntry.Action.VEHICLE_RETURNED,
+                    object_type="rental_contract",
+                    object_id=contract.pk,
+                    object_label=f"Договор №{contract.pk}",
+                    actor=request.user,
+                    message=return_form.errors.as_text(),
+                )
         else:
             messages.error(request, "Выберите допустимое действие для договора.")
 

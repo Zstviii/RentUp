@@ -6,6 +6,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.clients.models import Client
+from apps.clients.forms import ClientFilterForm
+from apps.clients.queries import filter_clients
 from apps.clients.services import (
     create_client,
     delete_client,
@@ -92,6 +94,76 @@ class ClientStorageTests(TestCase):
         saved_client = get_client(client_id=self.client_record.pk)
         self.assertEqual(saved_client.last_name, "Сидорова")
         self.assertEqual(saved_client.phone, "+70000000004")
+
+    def test_client_search_filters_and_sorting_combine(self):
+        create_client(
+            first_name="Борис",
+            last_name="Яковлев",
+            phone="+70000000005",
+            document_type="Passport",
+            document_number="ZX987654",
+            driving_license_number="LIC-005",
+            driving_license_expires_on=timezone.localdate() - timedelta(days=1),
+        )
+        expiry = self.client_record.driving_license_expires_on.isoformat()
+        parameters = {
+            "q": "AB123",
+            "license_status": "valid",
+            "license_from": expiry,
+            "license_to": expiry,
+            "created_from": timezone.localdate().isoformat(),
+            "created_to": timezone.localdate().isoformat(),
+            "sort_by": "last_name",
+            "order": "desc",
+        }
+
+        response = self.client.get(reverse("clients:list"), parameters)
+        export = self.client.get(reverse("clients:export"), parameters)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["result_count"], 1)
+        self.assertContains(response, "Найдено: 1")
+        self.assertEqual(export.status_code, 200)
+        export_content = export.content.decode("utf-8-sig")
+        self.assertIn("Номер документа", export_content)
+        self.assertIn("AB123456", export_content)
+        self.assertNotIn("ZX987654", export_content)
+
+    def test_client_list_shows_empty_search_results(self):
+        response = self.client.get(reverse("clients:list"), {"q": "неизвестный"})
+
+        self.assertContains(response, "По заданным условиям клиенты не найдены")
+        self.assertContains(response, "Найдено: 0")
+
+    def test_client_filter_sort_supports_ascending_and_descending(self):
+        create_client(
+            first_name="Борис",
+            last_name="Алексеев",
+            phone="+70000000006",
+            document_type="Passport",
+            document_number="CD123456",
+            driving_license_number="LIC-006",
+            driving_license_expires_on=timezone.localdate() + timedelta(days=90),
+        )
+
+        ascending_form = ClientFilterForm({"sort_by": "last_name", "order": "asc"})
+        descending_form = ClientFilterForm({"sort_by": "last_name", "order": "desc"})
+        self.assertTrue(ascending_form.is_valid(), ascending_form.errors)
+        self.assertTrue(descending_form.is_valid(), descending_form.errors)
+        ascending = list(
+            filter_clients(ascending_form.cleaned_data).values_list(
+                "last_name",
+                flat=True,
+            )
+        )
+        descending = list(
+            filter_clients(descending_form.cleaned_data).values_list(
+                "last_name",
+                flat=True,
+            )
+        )
+
+        self.assertEqual(ascending, list(reversed(descending)))
 
     def test_duplicate_document_is_rejected_case_insensitively(self):
         with self.assertRaises(ValidationError):

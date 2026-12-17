@@ -12,18 +12,25 @@
     <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>
 </section>
 
-<form class="filter-bar" method="get">
-    <label for="status-filter">Статус</label>
-    <select id="status-filter" name="status">
-        <option value="">Все статусы</option>
-        {% for value, label in statuses %}
-            <option value="{{ value }}"{% if selected_status == value %} selected{% endif %}>{{ label }}</option>
+<form class="filter-panel" method="get">
+    <div class="filter-grid">
+        {% for field in form %}
+            <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            </div>
         {% endfor %}
-    </select>
-    <button class="button button-secondary" type="submit">Применить</button>
+    </div>
+    <div class="form-actions">
+        <button class="button button-secondary" type="submit">Применить фильтры</button>
+        <a class="button button-quiet" href="{% url 'contracts:list' %}">Сбросить</a>
+        <a class="button button-secondary" href="{% url 'contracts:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
+    </div>
 </form>
 
 <section class="panel">
+    <div class="section-heading"><h2>Список договоров</h2><span class="result-count">Найдено: {{ result_count }}</span></div>
     {% if contracts %}
         <div class="table-wrap">
             <table>
@@ -53,9 +60,9 @@
         </div>
     {% else %}
         <div class="empty-state">
-            <h2>Договоров пока нет</h2>
-            <p class="muted">Создайте договор аренды, чтобы начать сценарий выдачи и возврата.</p>
-            <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>
+            <h2>{% if request.GET %}По заданным условиям договоры не найдены{% else %}Договоров пока нет{% endif %}</h2>
+            <p class="muted">{% if request.GET %}Измените условия или сбросьте фильтры.{% else %}Создайте договор аренды, чтобы начать сценарий выдачи и возврата.{% endif %}</p>
+            {% if not request.GET %}<a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>{% endif %}
         </div>
     {% endif %}
 </section>

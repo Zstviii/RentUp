@@ -12,13 +12,25 @@
     <a class="button button-primary" href="{% url 'clients:create' %}">Добавить клиента</a>
 </section>
 
-<form class="search-bar" method="get">
-    <label class="visually-hidden" for="client-search">Найти клиента</label>
-    <input id="client-search" type="search" name="q" value="{{ query }}" placeholder="Имя, телефон или номер документа">
-    <button class="button button-secondary" type="submit">Найти</button>
+<form class="filter-panel" method="get">
+    <div class="filter-grid">
+        {% for field in form %}
+            <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            </div>
+        {% endfor %}
+    </div>
+    <div class="form-actions">
+        <button class="button button-secondary" type="submit">Найти и применить фильтры</button>
+        <a class="button button-quiet" href="{% url 'clients:list' %}">Сбросить</a>
+        <a class="button button-secondary" href="{% url 'clients:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
+    </div>
 </form>
 
 <section class="panel">
+    <div class="section-heading"><h2>Список клиентов</h2><span class="result-count">Найдено: {{ result_count }}</span></div>
     {% if clients %}
         <div class="table-wrap">
             <table>
@@ -44,9 +56,9 @@
         </div>
     {% else %}
         <div class="empty-state">
-            <h2>{% if query %}Ничего не найдено{% else %}Клиентов пока нет{% endif %}</h2>
-            <p class="muted">{% if query %}Измените поисковый запрос или очистите фильтр.{% else %}Добавьте клиента, чтобы оформить первый договор.{% endif %}</p>
-            {% if not query %}<a class="button button-primary" href="{% url 'clients:create' %}">Добавить клиента</a>{% endif %}
+            <h2>{% if request.GET.q %}По заданным условиям клиенты не найдены{% else %}Клиентов пока нет{% endif %}</h2>
+            <p class="muted">{% if request.GET %}Измените условия или сбросьте фильтры.{% else %}Добавьте клиента, чтобы оформить первый договор.{% endif %}</p>
+            {% if not request.GET %}<a class="button button-primary" href="{% url 'clients:create' %}">Добавить клиента</a>{% endif %}
         </div>
     {% endif %}
 </section>

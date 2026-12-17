@@ -1,0 +1,41 @@
+from django.db.models import Q
+from django.shortcuts import render
+from django.views.decorators.http import require_GET
+
+from apps.audit.forms import AuditFilterForm
+from apps.audit.models import AuditEntry
+
+
+@require_GET
+def activity_list(request):
+    form = AuditFilterForm(request.GET)
+    entries = AuditEntry.objects.select_related("actor")
+
+    if form.is_valid():
+        filters = form.cleaned_data
+        if filters["q"]:
+            query = filters["q"].strip()
+            entries = entries.filter(
+                Q(object_label__icontains=query)
+                | Q(object_id__icontains=query)
+                | Q(message__icontains=query)
+                | Q(actor__username__icontains=query)
+                | Q(actor__first_name__icontains=query)
+                | Q(actor__last_name__icontains=query)
+            )
+        if filters["action"]:
+            entries = entries.filter(action=filters["action"])
+        if filters["object_type"]:
+            entries = entries.filter(object_type=filters["object_type"])
+        if filters["result"]:
+            entries = entries.filter(result=filters["result"])
+        if filters["date_from"]:
+            entries = entries.filter(created_at__date__gte=filters["date_from"])
+        if filters["date_to"]:
+            entries = entries.filter(created_at__date__lte=filters["date_to"])
+
+    return render(
+        request,
+        "audit/activity_list.html",
+        {"form": form, "entries": entries, "result_count": entries.count()},
+    )
