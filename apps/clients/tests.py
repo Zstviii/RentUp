@@ -1,10 +1,12 @@
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.models import UserProfile
 from apps.clients.models import Client
 from apps.clients.forms import ClientFilterForm
 from apps.clients.queries import filter_clients
@@ -22,6 +24,13 @@ from apps.fleet.models import Tariff, Vehicle
 
 class ClientStorageTests(TestCase):
     def setUp(self):
+        user = get_user_model().objects.create_user(
+            username="client-test-manager",
+            password="Test-Password-Only-2026!",
+        )
+        user.profile.role = UserProfile.Role.MANAGER
+        user.profile.save(update_fields=("role",))
+        self.client.force_login(user)
         self.client_record = create_client(
             first_name=" Анна ",
             last_name="Иванова",

@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
+
+from django.contrib.auth import get_user_model
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
@@ -7,6 +9,7 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.models import UserProfile
 from apps.clients.models import Client
 from apps.audit.models import AuditEntry
 from apps.contracts.models import AdditionalService, ContractCharge, RentalContract
@@ -156,6 +159,13 @@ class RentalCostAlgorithmTests(SimpleTestCase):
 
 class RentalContractPersistenceTests(TestCase):
     def setUp(self):
+        user = get_user_model().objects.create_user(
+            username="contract-test-manager",
+            password="Test-Password-Only-2026!",
+        )
+        user.profile.role = UserProfile.Role.MANAGER
+        user.profile.save(update_fields=("role",))
+        self.client.force_login(user)
         self.start = timezone.now().replace(microsecond=0) + timedelta(days=30)
         self.end = self.start + timedelta(hours=25)
         self.client_record = Client.objects.create(

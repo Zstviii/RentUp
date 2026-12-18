@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.views import LoginView, LogoutView
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -48,15 +48,16 @@ class RentUpLoginView(LoginView):
         username = form.data.get("username", "").strip()
         matched_user = User.objects.filter(username__iexact=username).first()
         if matched_user and not matched_user.is_active:
-            message = "Попытка входа заблокированной учётной записи."
+            audit_message = "Попытка входа заблокированной учётной записи."
         else:
-            message = "Неуспешная попытка входа."
+            audit_message = "Неуспешная попытка входа."
+        messages.error(self.request, "Не удалось войти. Проверьте логин и пароль.")
         record_user_activity(
             action=AuditEntry.Action.LOGIN_FAILURE,
             user=matched_user,
             username=username,
             result=AuditEntry.Result.FAILURE,
-            message=message,
+            message=audit_message,
         )
         return super().form_invalid(form)
 
@@ -73,20 +74,31 @@ class RentUpLogoutView(LogoutView):
 def register(request):
     form = RegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            user = form.save()
-            register_customer(user=user)
-            record_action(
-                action=AuditEntry.Action.USER_REGISTERED,
-                object_type="user",
-                object_id=user.pk,
-                object_label=f"Пользователь {user.username}",
-                actor=user,
-                new_values={"username": user.username, "role": UserProfile.Role.CUSTOMER},
-            )
-            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        messages.success(request, "Учётная запись создана.")
-        return redirect("accounts:profile")
+        try:
+            with transaction.atomic():
+                user = form.save()
+                register_customer(user=user)
+                record_action(
+                    action=AuditEntry.Action.USER_REGISTERED,
+                    object_type="user",
+                    object_id=user.pk,
+                    object_label=f"Пользователь {user.username}",
+                    actor=user,
+                    new_values={
+                        "username": user.username,
+                        "role": UserProfile.Role.CUSTOMER,
+                    },
+                )
+                login(
+                    request,
+                    user,
+                    backend="django.contrib.auth.backends.ModelBackend",
+                )
+        except IntegrityError:
+            form.add_error("username", "Этот логин уже занят.")
+        else:
+            messages.success(request, "Учётная запись создана.")
+            return redirect("accounts:profile")
     return render(request, "accounts/register.html", {"form": form})
 
 
@@ -194,22 +206,29 @@ def admin_user_list(request):
 def admin_user_create(request):
     form = AdminUserCreationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            user = form.save()
-            record_action(
-                action=AuditEntry.Action.USER_REGISTERED,
-                object_type="user",
-                object_id=user.pk,
-                object_label=f"Пользователь {user.username}",
-                actor=request.user,
-                new_values={
-                    "username": user.username,
-                    "role": user.profile.role,
-                    "client_id": user.profile.client_id,
-                },
+        try:
+            with transaction.atomic():
+                user = form.save()
+                record_action(
+                    action=AuditEntry.Action.USER_REGISTERED,
+                    object_type="user",
+                    object_id=user.pk,
+                    object_label=f"Пользователь {user.username}",
+                    actor=request.user,
+                    new_values={
+                        "username": user.username,
+                        "role": user.profile.role,
+                        "client_id": user.profile.client_id,
+                    },
+                )
+        except IntegrityError:
+            form.add_error(
+                None,
+                "Логин уже занят или клиентская карточка уже привязана к аккаунту.",
             )
-        messages.success(request, f"Пользователь {user.username} создан.")
-        return redirect("accounts:admin_users")
+        else:
+            messages.success(request, f"Пользователь {user.username} создан.")
+            return redirect("accounts:admin_users")
     return render(request, "accounts/admin/user_create.html", {"form": form})
 
 
@@ -254,6 +273,8 @@ def admin_user_role(request, user_id):
             message=str(error),
         )
         messages.error(request, str(error))
+    except IntegrityError:
+        messages.error(request, "Клиентская карточка уже привязана к другому аккаунту.")
     else:
         messages.success(request, f"Данные пользователя {target.username} сохранены.")
     return redirect("accounts:admin_users")

@@ -1,11 +1,13 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.analytics.services import rental_analytics
+from apps.accounts.models import UserProfile
 from apps.clients.services import create_client
 from apps.contracts.models import AdditionalService
 from apps.contracts.services import ServiceSelection, create_rental_contract
@@ -15,6 +17,13 @@ from apps.returns.services import record_issue, record_return
 
 class RentalAnalyticsTests(TestCase):
     def setUp(self):
+        user = get_user_model().objects.create_user(
+            username="analytics-test-manager",
+            password="Test-Password-Only-2026!",
+        )
+        user.profile.role = UserProfile.Role.MANAGER
+        user.profile.save(update_fields=("role",))
+        self.client.force_login(user)
         self.today = timezone.localdate()
         self.additional_service = AdditionalService.objects.create(
             name="Аналитическая услуга",

@@ -11,6 +11,13 @@ from apps.clients.services import create_client, update_client
 
 class AuditJournalTests(TestCase):
     def setUp(self):
+        user = get_user_model().objects.create_user(
+            username="audit-test-manager",
+            password="Test-Password-Only-2026!",
+        )
+        user.profile.role = "manager"
+        user.profile.save(update_fields=("role",))
+        self.client.force_login(user)
         self.client_record = create_client(
             first_name="Елена",
             last_name="Журналова",
