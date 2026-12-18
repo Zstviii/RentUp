@@ -5,8 +5,8 @@ from apps.clients.forms import ClientFilterForm
 from apps.clients.models import Client
 
 
-def filter_clients(filters):
-    clients = Client.objects.all()
+def filter_clients(filters, *, queryset=None):
+    clients = queryset if queryset is not None else Client.objects.all()
     query = filters.get("q", "").strip()
 
     if query:

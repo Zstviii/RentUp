@@ -3,8 +3,8 @@ from django.db.models import Q
 from apps.contracts.models import RentalContract
 
 
-def filter_contracts(filters):
-    contracts = RentalContract.objects.select_related(
+def filter_contracts(filters, *, queryset=None):
+    contracts = queryset if queryset is not None else RentalContract.objects.select_related(
         "client",
         "vehicle",
         "tariff",

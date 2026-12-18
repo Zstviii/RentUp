@@ -267,6 +267,7 @@ def create_rental_contract(
                 contract = RentalContract(
                     client=client,
                     vehicle=vehicle,
+                    created_by=actor if getattr(actor, "is_authenticated", False) else None,
                     tariff=vehicle.tariff,
                     tariff_daily_rate=vehicle.tariff.daily_rate,
                     tariff_hourly_rate=vehicle.tariff.hourly_rate,

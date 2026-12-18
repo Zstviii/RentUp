@@ -5,7 +5,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_GET, require_POST
 
 from apps.accounts.models import UserProfile
-from apps.accounts.permissions import role_required
+from apps.accounts.permissions import (
+    clients_for_user,
+    contracts_for_user,
+    role_required,
+)
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_failure
 from apps.clients.forms import ClientFilterForm, ClientForm
@@ -25,12 +29,13 @@ from config.utils import add_service_error, service_error_messages
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
 )
 def client_list(request):
     form = ClientFilterForm(request.GET)
-    clients = Client.objects.all()
+    clients = clients_for_user(request.user)
     if form.is_valid():
-        clients = filter_clients(form.cleaned_data)
+        clients = filter_clients(form.cleaned_data, queryset=clients)
     return render(
         request,
         "clients/client_list.html",
@@ -43,6 +48,7 @@ def client_list(request):
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
 )
 def client_export(request):
     form = ClientFilterForm(request.GET)
@@ -52,7 +58,10 @@ def client_export(request):
             content_type="text/plain; charset=utf-8",
         )
 
-    clients = filter_clients(form.cleaned_data)
+    clients = filter_clients(
+        form.cleaned_data,
+        queryset=clients_for_user(request.user),
+    )
     rows = (
         (
             client.pk,
@@ -130,10 +139,15 @@ def client_create(request):
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
 )
 def client_detail(request, client_id):
-    client = get_object_or_404(Client, pk=client_id)
-    contracts = client.contracts.select_related("vehicle").order_by("-created_at")
+    client = get_object_or_404(clients_for_user(request.user), pk=client_id)
+    contracts = (
+        contracts_for_user(request.user)
+        .filter(client=client)
+        .order_by("-created_at")
+    )
     return render(
         request,
         "clients/client_detail.html",
@@ -148,7 +162,7 @@ def client_detail(request, client_id):
     UserProfile.Role.EMPLOYEE,
 )
 def client_update(request, client_id):
-    client = get_object_or_404(Client, pk=client_id)
+    client = get_object_or_404(clients_for_user(request.user), pk=client_id)
     initial = {
         field_name: getattr(client, field_name)
         for field_name in ClientForm.base_fields

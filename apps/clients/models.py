@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.db import models
+from django.conf import settings
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -18,6 +19,13 @@ class Client(models.Model):
     driving_license_expires_on = models.DateField()
 
     created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_clients",
+    )
 
     class Meta:
         constraints = [
