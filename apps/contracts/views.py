@@ -7,6 +7,8 @@ from django.views.decorators.http import require_http_methods, require_GET
 
 from apps.accounts.models import UserProfile
 from apps.accounts.permissions import (
+    clients_for_user,
+    contracts_for_user,
     has_role,
     role_required,
 )
@@ -36,12 +38,13 @@ def _aware_datetime(value):
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
 )
 def contract_list(request):
     form = ContractFilterForm(request.GET)
-    contracts = RentalContract.objects.select_related("client", "vehicle", "tariff")
+    contracts = contracts_for_user(request.user)
     if form.is_valid():
-        contracts = filter_contracts(form.cleaned_data)
+        contracts = filter_contracts(form.cleaned_data, queryset=contracts)
 
     return render(
         request,
@@ -59,6 +62,7 @@ def contract_list(request):
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
 )
 def contract_export(request):
     form = ContractFilterForm(request.GET)
@@ -68,7 +72,10 @@ def contract_export(request):
             content_type="text/plain; charset=utf-8",
         )
 
-    contracts = filter_contracts(form.cleaned_data)
+    contracts = filter_contracts(
+        form.cleaned_data,
+        queryset=contracts_for_user(request.user),
+    )
     rows = (
         (
             contract.pk,
@@ -123,6 +130,7 @@ def contract_create(request):
         request.POST if request.method == "POST" else None,
         initial=initial,
     )
+    form.fields["client"].queryset = clients_for_user(request.user)
 
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
@@ -182,12 +190,10 @@ def contract_create(request):
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
 )
 def contract_detail(request, contract_id):
-    contract = get_object_or_404(
-        RentalContract.objects.select_related("client", "vehicle", "tariff"),
-        pk=contract_id,
-    )
+    contract = get_object_or_404(contracts_for_user(request.user), pk=contract_id)
     issue_form = RentalIssueForm()
     return_form = RentalReturnForm()
 

@@ -97,6 +97,7 @@ def create_client(
             field_name="номер водительского удостоверения",
         ),
         driving_license_expires_on=driving_license_expires_on,
+        created_by=actor if getattr(actor, "is_authenticated", False) else None,
     )
     with transaction.atomic():
         _save_client(client)

@@ -5,6 +5,8 @@
 ```mermaid
 erDiagram
     CLIENT ||--o{ RENTAL_CONTRACT : signs
+    AUTH_USER o|--o{ CLIENT : created_by
+    AUTH_USER o|--o{ RENTAL_CONTRACT : created_by
     TARIFF ||--o{ VEHICLE : assigned_to
     VEHICLE ||--o{ RENTAL_CONTRACT : reserved_for
     TARIFF ||--o{ RENTAL_CONTRACT : price_snapshot
@@ -30,6 +32,7 @@ erDiagram
         varchar driving_license_number
         date driving_license_expires_on
         timestamptz created_at
+        bigint created_by_id FK
     }
 
     TARIFF {
@@ -67,6 +70,7 @@ erDiagram
         decimal deposit
         decimal discount_amount
         decimal estimated_amount
+        bigint created_by_id FK
     }
 
     USER_PROFILE {
