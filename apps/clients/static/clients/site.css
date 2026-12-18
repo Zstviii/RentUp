@@ -69,6 +69,49 @@ a:hover {
     font-weight: 600;
 }
 
+.nav-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.site-header nav .nav-link {
+    padding: 8px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+}
+
+.stack-form {
+    display: grid;
+    gap: 14px;
+}
+
+.stack-form p {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+}
+
+.stack-form input,
+.stack-form select,
+.stack-form textarea {
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: white;
+    color: var(--ink);
+    font: inherit;
+}
+
+.form-panel {
+    max-width: 620px;
+}
+
 .site-header nav .nav-action {
     border-radius: 9px;
     background: var(--green);
