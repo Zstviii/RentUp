@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}Активность пользователя — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Администрирование</p>
+        <h1>{{ target_user.get_full_name|default:target_user.username }}</h1>
+        <p class="muted">{{ target_user.username }} · {{ target_user.email }}</p>
+    </div>
+    <a class="button button-secondary" href="{% url 'accounts:admin_users' %}">К пользователям</a>
+</section>
+<section class="panel">
+    <div class="section-heading"><h2>Журнал действий пользователя</h2><span class="result-count">Записей: {{ result_count }}</span></div>
+    {% if entries %}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Дата и время</th><th>Действие</th><th>Объект</th><th>Результат</th><th>Подробности</th></tr></thead>
+                <tbody>
+                    {% for entry in entries %}
+                        <tr>
+                            <td>{{ entry.created_at|date:"d.m.Y H:i:s" }}</td>
+                            <td>{{ entry.get_action_display }}</td>
+                            <td>{{ entry.object_label }}{% if entry.object_id %}<small>ID {{ entry.object_id }}</small>{% endif %}</td>
+                            <td>{{ entry.get_result_display }}</td>
+                            <td>{{ entry.message|default:"—" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state"><h2>Записей пока нет</h2><p class="muted">Действия появятся по мере работы пользователя.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

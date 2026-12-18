@@ -30,6 +30,8 @@ def assign_existing_roles(apps, schema_editor):
             role = "administrator"
         elif user.is_staff:
             role = "manager"
+            user.is_staff = False
+            user.save(update_fields=("is_staff",))
         else:
             role = "customer"
         profile_model.objects.filter(user_id=user.pk).update(role=role)

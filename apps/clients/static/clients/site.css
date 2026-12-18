@@ -112,6 +112,14 @@ a:hover {
     max-width: 620px;
 }
 
+.compact-form {
+    min-width: 190px;
+}
+
+.account-stats .stat-card {
+    min-width: 125px;
+}
+
 .site-header nav .nav-action {
     border-radius: 9px;
     background: var(--green);
