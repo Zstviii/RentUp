@@ -2,11 +2,14 @@ from django.db.models import Q
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
+from apps.accounts.models import UserProfile
+from apps.accounts.permissions import role_required
 from apps.audit.forms import AuditFilterForm
 from apps.audit.models import AuditEntry
 
 
 @require_GET
+@role_required(UserProfile.Role.ADMINISTRATOR, UserProfile.Role.MANAGER)
 def activity_list(request):
     form = AuditFilterForm(request.GET)
     entries = AuditEntry.objects.select_related("actor")

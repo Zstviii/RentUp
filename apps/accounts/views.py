@@ -77,7 +77,7 @@ def register(request):
             )
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(request, "Учётная запись создана.")
-        return redirect("home")
+        return redirect("accounts:profile")
     return render(request, "accounts/register.html", {"form": form})
 
 

@@ -44,7 +44,7 @@
     </article>
 </section>
 
-{% if contract.status == "confirmed" %}
+{% if user_role != "customer" and contract.status == "confirmed" %}
     <section class="panel workflow-panel">
         <div class="section-heading"><div><p class="eyebrow">Следующий шаг</p><h2>Выдача автомобиля</h2></div></div>
         <form method="post" novalidate>
@@ -60,7 +60,7 @@
             <div class="form-actions"><button class="button button-primary" type="submit">Записать выдачу</button></div>
         </form>
     </section>
-{% elif contract.status == "in_rent" %}
+{% elif user_role != "customer" and contract.status == "in_rent" %}
     <section class="panel workflow-panel">
         <div class="section-heading"><div><p class="eyebrow">Следующий шаг</p><h2>Возврат автомобиля</h2></div></div>
         {% if issue %}<p class="muted">Выдан {{ issue.issued_at|date:"d.m.Y H:i" }}, пробег {{ issue.mileage_at_issue }} км, топливо {{ issue.fuel_level_at_issue }}%.</p>{% endif %}

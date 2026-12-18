@@ -1,10 +1,15 @@
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_GET
 
+from apps.accounts.models import UserProfile
+from apps.accounts.permissions import (
+    has_role,
+    role_required,
+)
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_failure
 from apps.clients.models import Client
@@ -16,8 +21,8 @@ from apps.fleet.models import Vehicle
 from apps.returns.forms import RentalIssueForm, RentalReturnForm
 from apps.returns.models import RentalIssue, RentalReturn
 from apps.returns.services import get_contract_history, record_issue, record_return
-from config.utils import add_service_error, service_error_messages
 from config.csv_exports import csv_download
+from config.utils import add_service_error, service_error_messages
 
 
 def _aware_datetime(value):
@@ -27,6 +32,11 @@ def _aware_datetime(value):
 
 
 @require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def contract_list(request):
     form = ContractFilterForm(request.GET)
     contracts = RentalContract.objects.select_related("client", "vehicle", "tariff")
@@ -45,6 +55,11 @@ def contract_list(request):
 
 
 @require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def contract_export(request):
     form = ContractFilterForm(request.GET)
     if not form.is_valid():
@@ -94,6 +109,11 @@ def contract_export(request):
 
 
 @require_http_methods(["GET", "POST"])
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def contract_create(request):
     initial = {}
     if request.method == "GET" and request.GET.get("client_id"):
@@ -158,6 +178,11 @@ def contract_create(request):
 
 
 @require_http_methods(["GET", "POST"])
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def contract_detail(request, contract_id):
     contract = get_object_or_404(
         RentalContract.objects.select_related("client", "vehicle", "tariff"),
@@ -167,6 +192,13 @@ def contract_detail(request, contract_id):
     return_form = RentalReturnForm()
 
     if request.method == "POST":
+        if not has_role(
+            request.user,
+            UserProfile.Role.ADMINISTRATOR,
+            UserProfile.Role.MANAGER,
+            UserProfile.Role.EMPLOYEE,
+        ):
+            raise PermissionDenied
         action = request.POST.get("action")
         if action == "issue":
             issue_form = RentalIssueForm(request.POST)

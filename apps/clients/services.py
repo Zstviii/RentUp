@@ -210,7 +210,7 @@ def update_client_contact(*, client_id, phone, email="", actor=None):
     return client
 
 
-def delete_client(*, client_id):
+def delete_client(*, client_id, actor=None):
     with transaction.atomic():
         client = _get_client_or_raise(client_id, lock=True)
         previous_values = _client_audit_values(client)
@@ -225,6 +225,7 @@ def delete_client(*, client_id):
             object_type="client",
             object_id=client.pk,
             object_label=f"Клиент {client.last_name} {client.first_name}",
+            actor=actor,
             previous_values=previous_values,
         )
 

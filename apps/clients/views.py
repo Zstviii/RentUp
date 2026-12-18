@@ -2,8 +2,10 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_http_methods, require_GET
+from django.views.decorators.http import require_http_methods, require_GET, require_POST
 
+from apps.accounts.models import UserProfile
+from apps.accounts.permissions import role_required
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_failure
 from apps.clients.forms import ClientFilterForm, ClientForm
@@ -11,13 +13,19 @@ from apps.clients.models import Client
 from apps.clients.queries import filter_clients
 from apps.clients.services import (
     create_client,
+    delete_client,
     update_client,
 )
-from config.utils import add_service_error, service_error_messages
 from config.csv_exports import csv_download
+from config.utils import add_service_error, service_error_messages
 
 
 @require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def client_list(request):
     form = ClientFilterForm(request.GET)
     clients = Client.objects.all()
@@ -31,6 +39,11 @@ def client_list(request):
 
 
 @require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def client_export(request):
     form = ClientFilterForm(request.GET)
     if not form.is_valid():
@@ -72,6 +85,11 @@ def client_export(request):
 
 
 @require_http_methods(["GET", "POST"])
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def client_create(request):
     form = ClientForm(request.POST if request.method == "POST" else None)
 
@@ -108,6 +126,11 @@ def client_create(request):
 
 
 @require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def client_detail(request, client_id):
     client = get_object_or_404(Client, pk=client_id)
     contracts = client.contracts.select_related("vehicle").order_by("-created_at")
@@ -119,6 +142,11 @@ def client_detail(request, client_id):
 
 
 @require_http_methods(["GET", "POST"])
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
 def client_update(request, client_id):
     client = get_object_or_404(Client, pk=client_id)
     initial = {
@@ -172,3 +200,16 @@ def client_update(request, client_id):
         "clients/client_form.html",
         {"form": form, "heading": "Редактирование клиента", "client": client},
     )
+
+
+@require_POST
+@role_required(UserProfile.Role.ADMINISTRATOR)
+def client_delete(request, client_id):
+    client = get_object_or_404(Client, pk=client_id)
+    try:
+        delete_client(client_id=client.pk, actor=request.user)
+    except ValidationError as error:
+        add_service_error(request, error)
+        return redirect("clients:detail", client_id=client.pk)
+    messages.success(request, "Карточка клиента удалена.")
+    return redirect("clients:list")
