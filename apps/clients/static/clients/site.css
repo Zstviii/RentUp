@@ -84,6 +84,39 @@ a:hover {
     font-weight: 600;
 }
 
+.notification-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 19px;
+    margin-left: 5px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--green);
+    color: white;
+    font-size: 11px;
+}
+
+.notification-item {
+    padding: 18px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.notification-item:last-child {
+    border-bottom: 0;
+}
+
+.notification-item h2 {
+    margin: 0;
+    font-size: 19px;
+}
+
+.notification-unread {
+    border-left: 3px solid var(--green);
+    padding-left: 16px;
+}
+
 .stack-form {
     display: grid;
     gap: 14px;
