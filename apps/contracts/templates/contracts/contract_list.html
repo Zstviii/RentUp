@@ -9,7 +9,9 @@
         <h1>Договоры</h1>
         <p class="muted">Бронирования, выдачи и возвраты автомобилей.</p>
     </div>
-    <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>
+    {% if user_role != "customer" %}
+        <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>
+    {% endif %}
 </section>
 
 <form class="filter-panel" method="get">
@@ -62,7 +64,7 @@
         <div class="empty-state">
             <h2>{% if request.GET %}По заданным условиям договоры не найдены{% else %}Договоров пока нет{% endif %}</h2>
             <p class="muted">{% if request.GET %}Измените условия или сбросьте фильтры.{% else %}Создайте договор аренды, чтобы начать сценарий выдачи и возврата.{% endif %}</p>
-            {% if not request.GET %}<a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>{% endif %}
+            {% if not request.GET and user_role != "customer" %}<a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>{% endif %}
         </div>
     {% endif %}
 </section>

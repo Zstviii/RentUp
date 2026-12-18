@@ -10,8 +10,16 @@
         <h1>{{ client.last_name }} {{ client.first_name }}</h1>
     </div>
     <div class="action-links">
-        <a class="button button-secondary" href="{% url 'clients:edit' client_id=client.pk %}">Редактировать</a>
-        <a class="button button-primary" href="{% url 'contracts:create' %}?client_id={{ client.pk }}">Новый договор</a>
+        {% if user_role != "customer" %}
+            <a class="button button-secondary" href="{% url 'clients:edit' client_id=client.pk %}">Редактировать</a>
+            <a class="button button-primary" href="{% url 'contracts:create' %}?client_id={{ client.pk }}">Новый договор</a>
+        {% endif %}
+        {% if user_role == "administrator" %}
+            <form action="{% url 'clients:delete' client.pk %}" method="post" onsubmit="return confirm('Удалить карточку клиента?');">
+                {% csrf_token %}
+                <button class="button button-quiet" type="submit">Удалить клиента</button>
+            </form>
+        {% endif %}
     </div>
 </section>
 

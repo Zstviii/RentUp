@@ -11,11 +11,17 @@
     <header class="site-header">
         <a class="brand" href="{% url 'home' %}">RentUp</a>
         <nav aria-label="Основная навигация">
-            <a href="{% url 'clients:list' %}">Клиенты</a>
-            <a href="{% url 'contracts:list' %}">Договоры</a>
-            <a href="{% url 'analytics:dashboard' %}">Аналитика</a>
-            <a href="{% url 'audit:list' %}">Журнал</a>
-            <a class="nav-action" href="{% url 'contracts:create' %}">Новый договор</a>
+            {% if user_role != "customer" %}
+                <a href="{% url 'clients:list' %}">Клиенты</a>
+                <a href="{% url 'contracts:list' %}">Договоры</a>
+            {% endif %}
+            {% if user_role == "administrator" or user_role == "manager" %}
+                <a href="{% url 'analytics:dashboard' %}">Аналитика</a>
+                <a href="{% url 'audit:list' %}">Журнал</a>
+            {% endif %}
+            {% if user_role == "administrator" or user_role == "manager" or user_role == "employee" %}
+                <a class="nav-action" href="{% url 'contracts:create' %}">Новый договор</a>
+            {% endif %}
             {% if request.user.is_authenticated %}
                 <a href="{% url 'accounts:profile' %}">Профиль</a>
                 <form action="{% url 'accounts:logout' %}" method="post" class="nav-form">

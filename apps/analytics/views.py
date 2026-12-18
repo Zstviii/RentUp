@@ -6,6 +6,8 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from apps.accounts.models import UserProfile
+from apps.accounts.permissions import role_required
 from apps.analytics.forms import AnalyticsPeriodForm
 from apps.analytics.services import rental_analytics
 from config.csv_exports import csv_download
@@ -29,6 +31,7 @@ def _period_for_request(request):
 
 
 @require_GET
+@role_required(UserProfile.Role.ADMINISTRATOR, UserProfile.Role.MANAGER)
 def analytics_dashboard(request):
     form, date_from, date_to = _period_for_request(request)
     analytics = rental_analytics(date_from=date_from, date_to=date_to)
@@ -45,6 +48,7 @@ def analytics_dashboard(request):
 
 
 @require_GET
+@role_required(UserProfile.Role.ADMINISTRATOR, UserProfile.Role.MANAGER)
 def analytics_export(request):
     form = AnalyticsPeriodForm(request.GET)
     if not form.is_valid():
