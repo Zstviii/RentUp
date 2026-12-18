@@ -15,6 +15,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.postgres",
+    "apps.accounts.apps.AccountsConfig",
     "apps.audit.apps.AuditConfig",
     "apps.analytics.apps.AnalyticsConfig",
     "apps.clients.apps.ClientsConfig",

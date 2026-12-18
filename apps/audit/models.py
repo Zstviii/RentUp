@@ -10,6 +10,15 @@ class AuditEntry(models.Model):
         CONTRACT_CREATED = "contract_created", "Создание договора"
         VEHICLE_ISSUED = "vehicle_issued", "Выдача автомобиля"
         VEHICLE_RETURNED = "vehicle_returned", "Возврат автомобиля"
+        USER_REGISTERED = "user_registered", "Создание учётной записи"
+        LOGIN_SUCCESS = "login_success", "Успешный вход"
+        LOGIN_FAILURE = "login_failure", "Неуспешный вход"
+        LOGOUT = "logout", "Выход"
+        PROFILE_UPDATED = "profile_updated", "Изменение профиля"
+        PASSWORD_CHANGED = "password_changed", "Изменение пароля"
+        USER_ROLE_CHANGED = "user_role_changed", "Изменение роли"
+        USER_BLOCKED = "user_blocked", "Блокировка учётной записи"
+        USER_UNBLOCKED = "user_unblocked", "Разблокировка учётной записи"
 
     class Result(models.TextChoices):
         SUCCESS = "success", "Успешно"

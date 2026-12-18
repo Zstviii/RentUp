@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Вход — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading"><div><p class="eyebrow">Учётная запись</p><h1>Вход</h1></div></section>
+<section class="panel form-panel">
+    <form method="post" class="stack-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="button button-primary" type="submit">Войти</button>
+    </form>
+    <p>Нет учётной записи? <a href="{% url 'accounts:register' %}">Создать аккаунт</a></p>
+</section>
+{% endblock %}
