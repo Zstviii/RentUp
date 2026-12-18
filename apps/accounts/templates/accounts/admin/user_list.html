@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Пользователи — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Администрирование</p>
+        <h1>Пользователи</h1>
+    </div>
+    <a class="button button-primary" href="{% url 'accounts:admin_user_create' %}">Создать пользователя</a>
+</section>
+
+<section class="stats-grid account-stats">
+    <article class="stat-card"><span>Всего</span><strong>{{ total_count }}</strong></article>
+    <article class="stat-card"><span>Активны</span><strong>{{ active_count }}</strong></article>
+    <article class="stat-card"><span>Заблокированы</span><strong>{{ blocked_count }}</strong></article>
+    {% for role, label, count in role_counts %}
+        <article class="stat-card"><span>{{ label }}</span><strong>{{ count }}</strong></article>
+    {% endfor %}
+</section>
+
+<form class="filter-panel" method="get">
+    <div class="filter-grid">
+        <div class="form-field">
+            <label for="id_q">Поиск по логину, имени и почте</label>
+            <input id="id_q" name="q" value="{{ query }}">
+        </div>
+        <div class="form-field">
+            <label for="id_role">Роль</label>
+            <select id="id_role" name="role">
+                <option value="">Все роли</option>
+                {% for value, label in role_choices %}
+                    <option value="{{ value }}"{% if selected_role == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="id_status">Статус</label>
+            <select id="id_status" name="status">
+                <option value="">Все статусы</option>
+                <option value="active"{% if selected_status == "active" %} selected{% endif %}>Активные</option>
+                <option value="blocked"{% if selected_status == "blocked" %} selected{% endif %}>Заблокированные</option>
+            </select>
+        </div>
+    </div>
+    <div class="form-actions">
+        <button class="button button-secondary" type="submit">Найти</button>
+        <a class="button button-quiet" href="{% url 'accounts:admin_users' %}">Сбросить</a>
+    </div>
+</form>
+
+<section class="panel">
+    <div class="section-heading"><h2>Список учётных записей</h2><span class="result-count">Найдено: {{ result_count }}</span></div>
+    {% if role_forms %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Пользователь</th><th>Роль и клиентская карточка</th><th>Состояние</th><th>Последняя активность</th><th>Действия</th></tr>
+                </thead>
+                <tbody>
+                    {% for row in role_forms %}
+                        <tr>
+                            <td>
+                                <strong>{{ row.profile.user.get_full_name|default:row.profile.user.username }}</strong>
+                                <small>{{ row.profile.user.username }} · {{ row.profile.user.email }}</small>
+                                <a href="{% url 'accounts:admin_user_activity' row.profile.user.pk %}">Активность и журнал</a>
+                            </td>
+                            <td>
+                                <form method="post" action="{% url 'accounts:admin_user_role' row.profile.user.pk %}" class="stack-form compact-form">
+                                    {% csrf_token %}
+                                    <label>Роль {{ row.form.role }}</label>
+                                    <label>Карточка клиента {{ row.form.client }}</label>
+                                    <button class="button button-secondary" type="submit">Сохранить</button>
+                                </form>
+                            </td>
+                            <td>{% if row.profile.user.is_active %}<span class="status-pill status-success">Активен</span>{% else %}<span class="status-pill status-failure">Заблокирован</span>{% endif %}</td>
+                            <td>
+                                {% if row.profile.last_activity_at %}{{ row.profile.last_activity_at|date:"d.m.Y H:i" }}{% else %}Нет данных{% endif %}
+                                <small>Вход: {{ row.profile.user.last_login|date:"d.m.Y H:i"|default:"не выполнялся" }}</small>
+                            </td>
+                            <td>
+                                {% if row.profile.user.is_active %}
+                                    <form method="post" action="{% url 'accounts:admin_user_block' row.profile.user.pk %}" onsubmit="return confirm('Заблокировать аккаунт {{ row.profile.user.username }}?');">
+                                        {% csrf_token %}
+                                        <button class="button button-quiet" type="submit">Заблокировать</button>
+                                    </form>
+                                {% else %}
+                                    <form method="post" action="{% url 'accounts:admin_user_unblock' row.profile.user.pk %}">
+                                        {% csrf_token %}
+                                        <button class="button button-secondary" type="submit">Разблокировать</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state"><h2>Пользователи не найдены</h2><p class="muted">Измените условия поиска или создайте учётную запись.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

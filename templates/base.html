@@ -22,6 +22,9 @@
             {% endif %}
             {% if request.user.is_authenticated %}
                 <a href="{% url 'accounts:profile' %}">Профиль</a>
+                {% if user_role == "administrator" %}
+                    <a href="{% url 'accounts:admin_users' %}">Пользователи</a>
+                {% endif %}
                 <form action="{% url 'accounts:logout' %}" method="post" class="nav-form">
                     {% csrf_token %}
                     <button type="submit" class="nav-link">Выйти</button>

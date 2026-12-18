@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Новый пользователь — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">Администрирование</p><h1>Создать пользователя</h1></div>
+    <a href="{% url 'accounts:admin_users' %}">К списку пользователей</a>
+</section>
+<section class="panel form-panel">
+    <form method="post" class="stack-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="button button-primary" type="submit">Создать пользователя</button>
+    </form>
+</section>
+{% endblock %}

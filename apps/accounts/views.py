@@ -4,20 +4,29 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.views import LoginView, LogoutView
 from django.db import transaction
-from django.shortcuts import redirect, render
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.accounts.forms import (
+    AdminUserCreationForm,
     CaseInsensitiveAuthenticationForm,
     ProfileForm,
     RegistrationForm,
+    UserRoleForm,
 )
 from apps.accounts.models import UserProfile
-from apps.accounts.services import record_user_activity, register_customer
+from apps.accounts.permissions import role_required
+from apps.accounts.services import (
+    record_user_activity,
+    register_customer,
+    set_user_blocked,
+    set_user_role,
+)
 from apps.audit.models import AuditEntry
-from apps.audit.services import record_action
+from apps.audit.services import record_action, record_failure
 
 User = get_user_model()
 
@@ -127,3 +136,184 @@ def change_password(request):
         messages.success(request, "Пароль изменён.")
         return redirect("accounts:password")
     return render(request, "accounts/password.html", {"form": form})
+
+
+@require_GET
+@role_required(UserProfile.Role.ADMINISTRATOR)
+def admin_user_list(request):
+    users = User.objects.select_related("profile", "profile__client")
+    query = request.GET.get("q", "").strip()
+    role = request.GET.get("role", "")
+    status = request.GET.get("status", "")
+    if query:
+        users = users.filter(
+            Q(username__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+            | Q(email__icontains=query)
+        )
+    if role in UserProfile.Role.values:
+        users = users.filter(profile__role=role)
+    if status == "active":
+        users = users.filter(is_active=True)
+    elif status == "blocked":
+        users = users.filter(is_active=False)
+
+    all_users = User.objects.all()
+    role_counts = [
+        (role_value, role_label, all_users.filter(profile__role=role_value).count())
+        for role_value, role_label in UserProfile.Role.choices
+    ]
+    role_forms = [
+        {
+            "profile": user.profile,
+            "form": UserRoleForm(profile=user.profile),
+        }
+        for user in users
+    ]
+    return render(
+        request,
+        "accounts/admin/user_list.html",
+        {
+            "role_forms": role_forms,
+            "query": query,
+            "selected_role": role,
+            "selected_status": status,
+            "role_choices": UserProfile.Role.choices,
+            "total_count": all_users.count(),
+            "active_count": all_users.filter(is_active=True).count(),
+            "blocked_count": all_users.filter(is_active=False).count(),
+            "role_counts": role_counts,
+            "result_count": users.count(),
+        },
+    )
+
+
+@require_http_methods(["GET", "POST"])
+@role_required(UserProfile.Role.ADMINISTRATOR)
+def admin_user_create(request):
+    form = AdminUserCreationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            user = form.save()
+            record_action(
+                action=AuditEntry.Action.USER_REGISTERED,
+                object_type="user",
+                object_id=user.pk,
+                object_label=f"Пользователь {user.username}",
+                actor=request.user,
+                new_values={
+                    "username": user.username,
+                    "role": user.profile.role,
+                    "client_id": user.profile.client_id,
+                },
+            )
+        messages.success(request, f"Пользователь {user.username} создан.")
+        return redirect("accounts:admin_users")
+    return render(request, "accounts/admin/user_create.html", {"form": form})
+
+
+@require_POST
+@role_required(UserProfile.Role.ADMINISTRATOR)
+def admin_user_role(request, user_id):
+    target = get_object_or_404(User, pk=user_id)
+    profile, _ = UserProfile.objects.get_or_create(user=target)
+    form = UserRoleForm(request.POST, profile=profile)
+    if not form.is_valid():
+        messages.error(request, "Проверьте выбранную роль и привязку клиентской карточки.")
+        return redirect("accounts:admin_users")
+
+    previous_client_id = profile.client_id
+    try:
+        with transaction.atomic():
+            target = set_user_role(
+                target_user_id=target.pk,
+                role=form.cleaned_data["role"],
+                actor=request.user,
+            )
+            profile = UserProfile.objects.select_for_update().get(user=target)
+            profile.client = form.cleaned_data["client"]
+            profile.save(update_fields=("client",))
+            if previous_client_id != profile.client_id:
+                record_action(
+                    action=AuditEntry.Action.PROFILE_UPDATED,
+                    object_type="user",
+                    object_id=target.pk,
+                    object_label=f"Пользователь {target.username}",
+                    actor=request.user,
+                    previous_values={"client_id": previous_client_id},
+                    new_values={"client_id": profile.client_id},
+                )
+    except ValueError as error:
+        record_failure(
+            action=AuditEntry.Action.USER_ROLE_CHANGED,
+            object_type="user",
+            object_id=target.pk,
+            object_label=f"Пользователь {target.username}",
+            actor=request.user,
+            message=str(error),
+        )
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Данные пользователя {target.username} сохранены.")
+    return redirect("accounts:admin_users")
+
+
+@require_POST
+@role_required(UserProfile.Role.ADMINISTRATOR)
+def admin_user_block(request, user_id):
+    return _set_user_block_status(request, user_id, blocked=True)
+
+
+@require_POST
+@role_required(UserProfile.Role.ADMINISTRATOR)
+def admin_user_unblock(request, user_id):
+    return _set_user_block_status(request, user_id, blocked=False)
+
+
+def _set_user_block_status(request, user_id, *, blocked):
+    target = get_object_or_404(User, pk=user_id)
+    try:
+        set_user_blocked(
+            target_user_id=target.pk,
+            blocked=blocked,
+            actor=request.user,
+        )
+    except ValueError as error:
+        action = (
+            AuditEntry.Action.USER_BLOCKED
+            if blocked
+            else AuditEntry.Action.USER_UNBLOCKED
+        )
+        record_failure(
+            action=action,
+            object_type="user",
+            object_id=target.pk,
+            object_label=f"Пользователь {target.username}",
+            actor=request.user,
+            message=str(error),
+        )
+        messages.error(request, str(error))
+    else:
+        state = "заблокирован" if blocked else "разблокирован"
+        messages.success(request, f"Пользователь {target.username} {state}.")
+    return redirect("accounts:admin_users")
+
+
+@require_GET
+@role_required(UserProfile.Role.ADMINISTRATOR)
+def admin_user_activity(request, user_id):
+    target = get_object_or_404(User, pk=user_id)
+    entries = AuditEntry.objects.filter(
+        Q(actor=target)
+        | Q(object_type="user", object_id=str(target.pk))
+    ).select_related("actor")
+    return render(
+        request,
+        "accounts/admin/user_activity.html",
+        {
+            "target_user": target,
+            "entries": entries,
+            "result_count": entries.count(),
+        },
+    )
