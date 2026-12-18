@@ -20,6 +20,7 @@ erDiagram
     AUTH_USER o|--o{ AUDIT_ENTRY : performs
     AUTH_USER ||--|| USER_PROFILE : has_profile
     CLIENT o|--o| USER_PROFILE : linked_customer
+    AUTH_USER ||--o{ NOTIFICATION : receives
 
     CLIENT {
         bigint id PK
@@ -147,6 +148,18 @@ erDiagram
         bigint actor_id FK
         json previous_values
         json new_values
+    }
+
+    NOTIFICATION {
+        bigint id PK
+        bigint user_id FK
+        bigint contract_id FK
+        varchar event_type
+        varchar title
+        text message
+        timestamptz created_at
+        boolean is_read
+        timestamptz read_at
     }
 
 ```

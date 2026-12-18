@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Уведомления — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">События аренды</p>
+        <h1>Уведомления</h1>
+        <p class="muted">Непрочитанных: {{ unread_count }}</p>
+    </div>
+    {% if unread_count %}
+        <form method="post" action="{% url 'notifications:read_all' %}">
+            {% csrf_token %}
+            <button class="button button-secondary" type="submit">Отметить все прочитанными</button>
+        </form>
+    {% endif %}
+</section>
+
+<section class="panel">
+    {% if notifications %}
+        <div class="record-list">
+            {% for notification in notifications %}
+                <article class="notification-item{% if not notification.is_read %} notification-unread{% endif %}">
+                    <div class="section-heading">
+                        <h2>{{ notification.title }}</h2>
+                        <time class="muted" datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d.m.Y H:i" }}</time>
+                    </div>
+                    <p>{{ notification.message }}</p>
+                    {% if notification.contract_id %}
+                        <a href="{% url 'contracts:detail' notification.contract_id %}">Договор №{{ notification.contract_id }}</a>
+                    {% endif %}
+                    <span class="status-pill">{% if notification.is_read %}Прочитано{% else %}Не прочитано{% endif %}</span>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-state"><h2>Уведомлений пока нет</h2><p class="muted">Важные события аренды появятся здесь.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

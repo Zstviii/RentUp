@@ -17,6 +17,8 @@ from apps.contracts.models import (
 )
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.fleet.models import Vehicle
+from apps.notifications.models import Notification
+from apps.notifications.services import notify_contract_customer
 
 
 @dataclass(frozen=True)
@@ -312,6 +314,12 @@ def create_rental_contract(
                         "ends_at": contract.ends_at.isoformat(),
                         "estimated_amount": str(contract.estimated_amount),
                     },
+                )
+                notify_contract_customer(
+                    contract=contract,
+                    event_type=Notification.EventType.CONTRACT_CREATED,
+                    title="Договор оформлен",
+                    message=f"Создан договор аренды №{contract.pk}.",
                 )
 
                 return contract

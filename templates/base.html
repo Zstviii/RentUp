@@ -25,6 +25,9 @@
                 {% if user_role == "administrator" %}
                     <a href="{% url 'accounts:admin_users' %}">Пользователи</a>
                 {% endif %}
+                <a href="{% url 'notifications:list' %}">
+                    Уведомления{% if unread_notifications_count %}<span class="notification-count">{{ unread_notifications_count }}</span>{% endif %}
+                </a>
                 <form action="{% url 'accounts:logout' %}" method="post" class="nav-form">
                     {% csrf_token %}
                     <button type="submit" class="nav-link">Выйти</button>

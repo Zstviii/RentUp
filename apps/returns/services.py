@@ -11,6 +11,8 @@ from apps.clients.models import Client
 from apps.contracts.models import ContractCharge, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.fleet.models import Vehicle
+from apps.notifications.models import Notification
+from apps.notifications.services import notify_contract_customer
 from apps.returns.models import ContractEvent, RentalIssue, RentalReturn
 
 
@@ -273,6 +275,12 @@ def record_issue(
                 "issued_at": issue.issued_at.isoformat(),
             },
         )
+        notify_contract_customer(
+            contract=contract,
+            event_type=Notification.EventType.VEHICLE_ISSUED,
+            title="Автомобиль выдан",
+            message=f"Автомобиль по договору №{contract.pk} передан клиенту.",
+        )
 
         return issue
 
@@ -418,6 +426,12 @@ def record_return(
                 "returned_at": rental_return.returned_at.isoformat(),
                 "final_amount": str(rental_return.final_amount),
             },
+        )
+        notify_contract_customer(
+            contract=contract,
+            event_type=Notification.EventType.CONTRACT_CLOSED,
+            title="Договор закрыт",
+            message=f"Возврат автомобиля по договору №{contract.pk} оформлен.",
         )
 
         return rental_return
