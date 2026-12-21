@@ -40,6 +40,21 @@ def make_client_record(*, label, actor=None):
 
 
 class AccountAuthenticationTests(TestCase):
+    def test_auth_pages_hide_client_and_contract_navigation(self):
+        for page_name in ("login", "register"):
+            with self.subTest(page_name=page_name):
+                response = self.client.get(reverse(f"accounts:{page_name}"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(
+                    response,
+                    f'href="{reverse("clients:list")}"',
+                )
+                self.assertNotContains(
+                    response,
+                    f'href="{reverse("contracts:list")}"',
+                )
+
     def test_registration_creates_customer_with_hashed_password(self):
         response = self.client.post(
             reverse("accounts:register"),
