@@ -85,6 +85,37 @@ a:hover {
     gap: 12px;
 }
 
+.filter-actions {
+    justify-content: flex-end;
+}
+
+.filter-actions .button-primary {
+    border-color: var(--green);
+}
+
+.filter-actions .button-reset {
+    border-color: var(--line);
+    background: #f3f6f3;
+    color: var(--muted);
+}
+
+.filter-actions .button-reset:hover {
+    background: #e8eee9;
+    color: var(--ink);
+}
+
+.filter-actions .button-export {
+    border-color: #b9d1c4;
+    background: var(--green-soft);
+    color: var(--green-dark);
+}
+
+.filter-actions .button-export:hover {
+    border-color: #8db4a0;
+    background: #d7e9dd;
+    color: var(--green-dark);
+}
+
 .account-nav {
     justify-content: flex-end;
 }

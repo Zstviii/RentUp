@@ -24,10 +24,10 @@
             </div>
         {% endfor %}
     </div>
-    <div class="form-actions">
-        <button class="button button-secondary" type="submit">Найти и применить фильтры</button>
-        <a class="button button-quiet" href="{% url 'clients:list' %}">Сбросить</a>
-        <a class="button button-secondary" href="{% url 'clients:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
+    <div class="form-actions filter-actions">
+        <button class="button button-primary" type="submit">Найти и применить фильтры</button>
+        <a class="button button-reset" href="{% url 'clients:list' %}">Сбросить</a>
+        <a class="button button-export" href="{% url 'clients:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
     </div>
 </form>
 

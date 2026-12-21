@@ -21,9 +21,9 @@
             </div>
         {% endfor %}
     </div>
-    <div class="form-actions">
-        <button class="button button-secondary" type="submit">Применить фильтры</button>
-        <a class="button button-quiet" href="{% url 'audit:list' %}">Сбросить</a>
+    <div class="form-actions filter-actions">
+        <button class="button button-primary" type="submit">Применить фильтры</button>
+        <a class="button button-reset" href="{% url 'audit:list' %}">Сбросить</a>
     </div>
 </form>
 
