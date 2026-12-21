@@ -264,6 +264,105 @@ a:hover {
     max-width: 620px;
 }
 
+.profile-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.5fr);
+    align-items: stretch;
+    gap: 18px;
+    width: min(940px, 100%);
+    margin: 0 auto;
+}
+
+.profile-summary,
+.profile-form-panel {
+    padding: clamp(20px, 3vw, 30px);
+}
+
+.profile-summary {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.profile-identity {
+    text-align: center;
+}
+
+.profile-avatar {
+    display: grid;
+    width: 72px;
+    height: 72px;
+    place-items: center;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    background: var(--green-soft);
+    color: var(--green-dark);
+    font-size: 30px;
+    font-weight: 700;
+}
+
+.profile-identity .eyebrow {
+    margin-bottom: 6px;
+}
+
+.profile-identity h2 {
+    margin-bottom: 4px;
+    overflow-wrap: anywhere;
+    font-size: 22px;
+}
+
+.profile-username {
+    margin-bottom: 12px;
+    color: var(--muted);
+}
+
+.profile-role {
+    display: inline-flex;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--green-soft);
+    color: var(--green-dark);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.profile-security {
+    margin-top: 30px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+}
+
+.profile-security h3 {
+    margin: 0 0 6px;
+}
+
+.profile-security p {
+    margin-bottom: 14px;
+    font-size: 13px;
+}
+
+.profile-security .button {
+    width: 100%;
+}
+
+.profile-form-heading {
+    margin-bottom: 22px;
+}
+
+.profile-form-heading h2 {
+    margin-bottom: 6px;
+}
+
+.profile-form-heading p {
+    margin-bottom: 0;
+}
+
+.profile-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 4px;
+}
+
 .compact-form {
     min-width: 190px;
 }
@@ -1008,6 +1107,18 @@ tbody tr:last-child td {
     .filter-grid,
     .analytics-grid {
         grid-template-columns: 1fr;
+    }
+
+    .profile-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .profile-identity {
+        text-align: left;
+    }
+
+    .profile-avatar {
+        margin-left: 0;
     }
 
     .analytics-stats {

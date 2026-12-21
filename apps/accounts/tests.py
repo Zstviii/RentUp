@@ -201,6 +201,20 @@ class AccountAuthenticationTests(TestCase):
         self.assertEqual(user.first_name, "Ирина")
         self.assertEqual(user.email, "irina@example.test")
 
+    def test_profile_page_shows_account_summary_and_separate_security_action(self):
+        user = make_user("profile-summary", UserProfile.Role.MANAGER)
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("accounts:profile"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Настройки аккаунта")
+        self.assertNotContains(response, "Управляйте контактными данными")
+        self.assertContains(response, "Личные данные")
+        self.assertContains(response, "@profile-summary")
+        self.assertContains(response, "Руководитель")
+        self.assertContains(response, reverse("accounts:password"))
+
     def test_password_change_replaces_hash_and_keeps_session(self):
         user = make_user("password-user", UserProfile.Role.EMPLOYEE)
         self.client.force_login(user)

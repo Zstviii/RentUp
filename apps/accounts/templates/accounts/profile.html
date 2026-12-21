@@ -3,13 +3,39 @@
 {% block title %}Профиль — RentUp{% endblock %}
 
 {% block content %}
-<section class="page-heading"><div><p class="eyebrow">{{ request.user.username }}</p><h1>Личный профиль</h1></div></section>
-<section class="panel form-panel">
-    <form method="post" class="stack-form">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button class="button button-primary" type="submit">Сохранить</button>
-    </form>
-    <a href="{% url 'accounts:password' %}">Изменить пароль</a>
+<section class="profile-layout">
+    <aside class="panel profile-summary">
+        <div class="profile-identity">
+            <div class="profile-avatar" aria-hidden="true">{{ request.user.first_name|default:request.user.username|slice:":1"|upper }}</div>
+            <p class="eyebrow">Учётная запись</p>
+            <h2>{{ request.user.get_full_name|default:request.user.username }}</h2>
+            <p class="profile-username">@{{ request.user.username }}</p>
+            <span class="profile-role">
+                {% if user_role == "administrator" %}Администратор
+                {% elif user_role == "manager" %}Руководитель
+                {% elif user_role == "employee" %}Сотрудник
+                {% else %}Клиент{% endif %}
+            </span>
+        </div>
+        <div class="profile-security">
+            <h3>Безопасность</h3>
+            <p class="muted">Изменение пароля находится отдельно от личных данных.</p>
+            <a class="button button-secondary" href="{% url 'accounts:password' %}">Изменить пароль</a>
+        </div>
+    </aside>
+
+    <section class="panel profile-form-panel">
+        <div class="profile-form-heading">
+            <h2>Личные данные</h2>
+            <p class="muted">Эти данные используются для связи и отображения профиля.</p>
+        </div>
+        <form method="post" class="stack-form">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <div class="profile-form-actions">
+                <button class="button button-primary" type="submit">Сохранить изменения</button>
+            </div>
+        </form>
+    </section>
 </section>
 {% endblock %}
