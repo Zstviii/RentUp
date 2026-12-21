@@ -2,14 +2,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
+from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_action
-from apps.clients.models import Client
 from apps.contracts.models import (
     AdditionalService,
     ContractService,
@@ -19,6 +20,8 @@ from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.fleet.models import Vehicle
 from apps.notifications.models import Notification
 from apps.notifications.services import notify_contract_customer
+
+User = get_user_model()
 
 
 @dataclass(frozen=True)
@@ -41,15 +44,15 @@ def _decimal_value(value, *, field_name):
 
 def _validate_request(
     *,
-    client_id,
+    customer_id,
     vehicle_class,
     starts_at,
     ends_at,
     deposit,
     discount_amount,
 ):
-    if type(client_id) is not int or client_id <= 0:
-        raise ValidationError("Укажите корректный id клиента.")
+    if type(customer_id) is not int or customer_id <= 0:
+        raise ValidationError("Укажите корректный аккаунт клиента.")
 
     if not isinstance(vehicle_class, str) or not vehicle_class.strip():
         raise ValidationError("Укажите класс автомобиля.")
@@ -158,7 +161,7 @@ def _service_total(*, service, quantity, service_days):
 
 def create_rental_contract(
     *,
-    client_id,
+    customer_id,
     vehicle_class,
     starts_at,
     ends_at,
@@ -168,7 +171,7 @@ def create_rental_contract(
     actor=None,
 ):
     vehicle_class, deposit, discount_amount = _validate_request(
-        client_id=client_id,
+        customer_id=customer_id,
         vehicle_class=vehicle_class,
         starts_at=starts_at,
         ends_at=ends_at,
@@ -178,11 +181,23 @@ def create_rental_contract(
     service_selections = _normalize_service_selections(services)
     rental_end_date = timezone.localtime(ends_at).date()
 
-    client = Client.objects.filter(pk=client_id).first()
-    if client is None:
-        raise Client.DoesNotExist(f"Клиент с id={client_id} не найден.")
+    customer = (
+        User.objects.filter(
+            pk=customer_id,
+            is_active=True,
+            profile__role=UserProfile.Role.CUSTOMER,
+            profile__verification_status=UserProfile.VerificationStatus.APPROVED,
+        )
+        .select_related("profile")
+        .first()
+    )
+    if customer is None:
+        raise User.DoesNotExist(f"Подтверждённый аккаунт клиента {customer_id} не найден.")
 
-    if not client.has_valid_license(rental_end_date):
+    if (
+        customer.profile.driving_license_expires_on is None
+        or customer.profile.driving_license_expires_on < rental_end_date
+    ):
         raise ValidationError(
             "Водительское удостоверение должно действовать до окончания аренды."
         )
@@ -204,11 +219,30 @@ def create_rental_contract(
 
     try:
         with transaction.atomic():
-            client = Client.objects.select_for_update().filter(pk=client_id).first()
-            if client is None:
-                raise Client.DoesNotExist(f"Клиент с id={client_id} не найден.")
+            customer = User.objects.select_for_update().filter(
+                pk=customer_id,
+                is_active=True,
+            ).first()
+            profile = (
+                UserProfile.objects.select_for_update()
+                .filter(
+                    user_id=customer_id,
+                    role=UserProfile.Role.CUSTOMER,
+                    verification_status=UserProfile.VerificationStatus.APPROVED,
+                )
+                .first()
+                if customer is not None
+                else None
+            )
+            if customer is None or profile is None:
+                raise User.DoesNotExist(
+                    f"Подтверждённый аккаунт клиента {customer_id} не найден."
+                )
 
-            if not client.has_valid_license(rental_end_date):
+            if (
+                profile.driving_license_expires_on is None
+                or profile.driving_license_expires_on < rental_end_date
+            ):
                 raise ValidationError(
                     "Водительское удостоверение должно действовать до окончания аренды."
                 )
@@ -267,7 +301,7 @@ def create_rental_contract(
                 )
 
                 contract = RentalContract(
-                    client=client,
+                    customer=customer,
                     vehicle=vehicle,
                     created_by=actor if getattr(actor, "is_authenticated", False) else None,
                     tariff=vehicle.tariff,
@@ -307,7 +341,7 @@ def create_rental_contract(
                     object_label=f"Договор №{contract.pk}",
                     actor=actor,
                     new_values={
-                        "client_id": contract.client_id,
+                        "customer_id": contract.customer_id,
                         "vehicle_id": contract.vehicle_id,
                         "status": contract.status,
                         "starts_at": contract.starts_at.isoformat(),

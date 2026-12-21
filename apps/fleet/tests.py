@@ -1,11 +1,12 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.clients.services import create_client
+from apps.accounts.models import UserProfile
 from apps.contracts.models import RentalContract
 from apps.fleet.models import Tariff, Vehicle
 from apps.fleet.services import (
@@ -106,18 +107,15 @@ class FleetStorageTests(TestCase):
         )
 
     def test_vehicle_with_confirmed_contract_cannot_be_archived(self):
-        client = create_client(
-            first_name="Иван",
-            last_name="Тестовый",
-            phone="+70000000000",
-            document_type="passport",
-            document_number="CLIENT-001",
-            driving_license_number="LICENSE-001",
-            driving_license_expires_on=timezone.localdate() + timedelta(days=365),
+        customer = get_user_model().objects.create_user(
+            username="fleet-contract-customer",
+            password="Test-Password-Only-2026!",
         )
+        customer.profile.role = UserProfile.Role.CUSTOMER
+        customer.profile.save(update_fields=("role",))
         starts_at = timezone.now() + timedelta(days=30)
         RentalContract.objects.create(
-            client=client,
+            customer=customer,
             vehicle=self.vehicle,
             tariff=self.tariff,
             starts_at=starts_at,

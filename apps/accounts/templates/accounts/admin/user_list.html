@@ -56,7 +56,7 @@
         <div class="table-wrap">
             <table>
                 <thead>
-                    <tr><th>Пользователь</th><th>Роль и клиентская карточка</th><th>Состояние</th><th>Последняя активность</th><th>Действия</th></tr>
+                    <tr><th>Пользователь</th><th>Роль</th><th>Состояние</th><th>Последняя активность</th><th>Действия</th></tr>
                 </thead>
                 <tbody>
                     {% for row in role_forms %}
@@ -70,7 +70,6 @@
                                 <form method="post" action="{% url 'accounts:admin_user_role' row.profile.user.pk %}" class="stack-form compact-form">
                                     {% csrf_token %}
                                     <label>Роль {{ row.form.role }}</label>
-                                    <label>Карточка клиента {{ row.form.client }}</label>
                                     <button class="button button-secondary" type="submit">Сохранить</button>
                                 </form>
                             </td>

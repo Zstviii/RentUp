@@ -1,19 +1,21 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_action
-from apps.clients.models import Client
-from apps.clients.services import create_client
 from apps.contracts.models import AdditionalService, ContractService, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.contracts.services import create_rental_contract
 from apps.fleet.models import Tariff, Vehicle
 from apps.returns.services import record_issue, record_return
+
+User = get_user_model()
 
 
 class Command(BaseCommand):
@@ -23,24 +25,24 @@ class Command(BaseCommand):
         today = timezone.localdate()
         tariffs = self._create_tariffs()
         vehicles = self._create_vehicles(tariffs)
-        clients = self._create_clients(today)
+        customers = self._create_customers(today)
         services = self._create_services()
 
         completed_created = self._create_completed_contracts(
             today=today,
-            clients=clients,
+            customers=customers,
             vehicles=vehicles,
             services=services,
         )
         active_created = self._create_future_contracts(
             today=today,
-            clients=clients,
+            customers=customers,
         )
 
         self.stdout.write(
             self.style.SUCCESS(
                 "Демонстрационные данные готовы. "
-                f"Клиентов: {Client.objects.filter(document_type='DEMO').count()}, "
+                f"Клиентов: {UserProfile.objects.filter(document_type='DEMO').count()}, "
                 f"автомобилей: {Vehicle.objects.filter(vin__startswith='DEMO').count()}, "
                 f"закрытых договоров создано: {completed_created}, "
                 f"активных договоров создано: {active_created}, "
@@ -92,41 +94,57 @@ class Command(BaseCommand):
             vehicles.append(vehicle)
         return vehicles
 
-    def _create_clients(self, today):
-        clients = []
+    def _create_customers(self, today):
+        customers = []
         for index in range(42):
             document_number = f"DEMO-{index + 1:03d}"
-            client = Client.objects.filter(
-                document_type="DEMO",
-                document_number=document_number,
-            ).first()
-            if client is None:
-                license_expiry = (
-                    today - timedelta(days=30)
-                    if index < 12
-                    else today + timedelta(days=365 * 3)
+            first_name = ("Алексей", "Мария", "Илья", "Ольга")[index % 4]
+            last_name = f"Демо-клиент {index + 1:03d}"
+            customer, created = User.objects.get_or_create(
+                username=f"demo-customer-{index + 1:03d}",
+                defaults={
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "email": f"demo-{index + 1:03d}@example.test",
+                },
+            )
+            if created:
+                customer.set_unusable_password()
+                customer.save(update_fields=("password",))
+            license_expiry = (
+                today - timedelta(days=30)
+                if index < 12
+                else today + timedelta(days=365 * 3)
+            )
+            profile, _ = UserProfile.objects.get_or_create(user=customer)
+            profile.role = UserProfile.Role.CUSTOMER
+            profile.verification_status = UserProfile.VerificationStatus.APPROVED
+            profile.phone = f"+7000000{index + 1:04d}"
+            profile.document_type = "DEMO"
+            profile.document_number = document_number
+            profile.driving_license_number = f"DEMO-LIC-{index + 1:03d}"
+            profile.driving_license_expires_on = license_expiry
+            profile.save(
+                update_fields=(
+                    "role",
+                    "verification_status",
+                    "phone",
+                    "document_type",
+                    "document_number",
+                    "driving_license_number",
+                    "driving_license_expires_on",
                 )
-                client = create_client(
-                    first_name=("Алексей", "Мария", "Илья", "Ольга")[index % 4],
-                    last_name=f"Демо-клиент {index + 1:03d}",
-                    phone=f"+7000000{index + 1:04d}",
-                    email=f"demo-{index + 1:03d}@example.test",
-                    document_type="DEMO",
-                    document_number=document_number,
-                    driving_license_number=f"DEMO-LIC-{index + 1:03d}",
-                    driving_license_expires_on=license_expiry,
-                )
-                Client.objects.filter(pk=client.pk).update(
-                    created_at=timezone.make_aware(
-                        datetime.combine(
-                            today - timedelta(days=index % 30),
-                            time(12, 0),
-                        )
+            )
+            UserProfile.objects.filter(pk=profile.pk).update(
+                created_at=timezone.make_aware(
+                    datetime.combine(
+                        today - timedelta(days=index % 30),
+                        time(12, 0),
                     )
                 )
-                client.refresh_from_db(fields=("created_at",))
-            clients.append(client)
-        return clients
+            )
+            customers.append(customer)
+        return customers
 
     def _create_services(self):
         additional_services = (
@@ -150,13 +168,13 @@ class Command(BaseCommand):
             services.append(service)
         return services
 
-    def _create_completed_contracts(self, *, today, clients, vehicles, services):
+    def _create_completed_contracts(self, *, today, customers, vehicles, services):
         created_count = 0
         for wave in (2, 1, 0):
             for vehicle_index, vehicle in enumerate(vehicles):
                 client_index = (2 - wave) * 12 + vehicle_index
-                client = clients[client_index]
-                if RentalContract.objects.filter(client=client).exists():
+                customer = customers[client_index]
+                if RentalContract.objects.filter(customer=customer).exists():
                     continue
 
                 days_ago = 9 + wave * 58 + vehicle_index % 5
@@ -192,7 +210,7 @@ class Command(BaseCommand):
 
                 with transaction.atomic():
                     contract = RentalContract.objects.create(
-                        client=client,
+                        customer=customer,
                         vehicle=vehicle,
                         tariff=vehicle.tariff,
                         tariff_daily_rate=vehicle.tariff.daily_rate,
@@ -210,7 +228,7 @@ class Command(BaseCommand):
                         object_id=contract.pk,
                         object_label=f"Демо договор №{contract.pk}",
                         new_values={
-                            "client_id": client.pk,
+                            "customer_id": customer.pk,
                             "vehicle_id": vehicle.pk,
                             "status": RentalContract.Status.CONFIRMED,
                             "estimated_amount": str(breakdown.total_amount),
@@ -251,18 +269,18 @@ class Command(BaseCommand):
                 created_count += 1
         return created_count
 
-    def _create_future_contracts(self, *, today, clients):
+    def _create_future_contracts(self, *, today, customers):
         created_count = 0
         vehicle_classes = ("economy", "comfort", "crossover")
         for index in range(6):
-            client = clients[36 + index]
-            if RentalContract.objects.filter(client=client).exists():
+            customer = customers[36 + index]
+            if RentalContract.objects.filter(customer=customer).exists():
                 continue
             starts_at = timezone.make_aware(
                 datetime.combine(today + timedelta(days=2 + index * 2), time(10, 0))
             )
             create_rental_contract(
-                client_id=client.pk,
+                customer_id=customer.pk,
                 vehicle_class=vehicle_classes[index % len(vehicle_classes)],
                 starts_at=starts_at,
                 ends_at=starts_at + timedelta(hours=24),

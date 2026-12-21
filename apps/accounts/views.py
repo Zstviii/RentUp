@@ -6,6 +6,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
@@ -14,13 +15,19 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.accounts.forms import (
     AdminUserCreationForm,
     CaseInsensitiveAuthenticationForm,
+    CustomerFilterForm,
+    CustomerDetailsForm,
     ProfileForm,
     RegistrationForm,
     VerificationCorrectionForm,
     UserRoleForm,
 )
 from apps.accounts.models import UserProfile
-from apps.accounts.permissions import role_required
+from apps.accounts.permissions import (
+    contracts_for_user,
+    customers_for_user,
+    role_required,
+)
 from apps.accounts.services import (
     record_user_activity,
     set_user_blocked,
@@ -28,8 +35,7 @@ from apps.accounts.services import (
 )
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_action, record_failure
-from apps.clients.forms import ClientForm
-from apps.clients.services import create_client, update_client
+from config.csv_exports import csv_download
 
 User = get_user_model()
 
@@ -81,31 +87,28 @@ def register(request):
             with transaction.atomic():
                 user = form.save()
                 profile, _ = UserProfile.objects.get_or_create(user=user)
-                client = create_client(
-                    first_name=user.first_name,
-                    last_name=user.last_name,
-                    phone=form.cleaned_data["phone"],
-                    email=user.email,
-                    document_type=form.cleaned_data["document_type"],
-                    document_number=form.cleaned_data["document_number"],
-                    driving_license_number=form.cleaned_data[
-                        "driving_license_number"
-                    ],
-                    driving_license_expires_on=form.cleaned_data[
-                        "driving_license_expires_on"
-                    ],
-                    actor=user,
-                )
+                profile.phone = form.cleaned_data["phone"]
+                profile.document_type = "Паспорт РФ"
+                profile.document_number = form.cleaned_data["document_number"]
+                profile.driving_license_number = form.cleaned_data[
+                    "driving_license_number"
+                ]
+                profile.driving_license_expires_on = form.cleaned_data[
+                    "driving_license_expires_on"
+                ]
                 profile.role = UserProfile.Role.CUSTOMER
-                profile.client = client
                 profile.verification_status = (
                     UserProfile.VerificationStatus.PENDING
                 )
                 profile.verification_message = ""
                 profile.save(
                     update_fields=(
+                        "phone",
+                        "document_type",
+                        "document_number",
+                        "driving_license_number",
+                        "driving_license_expires_on",
                         "role",
-                        "client",
                         "verification_status",
                         "verification_message",
                     )
@@ -121,6 +124,13 @@ def register(request):
                         "role": UserProfile.Role.CUSTOMER,
                         "verification_status": (
                             UserProfile.VerificationStatus.PENDING
+                        ),
+                        "phone": profile.phone,
+                        "document_type": profile.document_type,
+                        "document_number": profile.document_number,
+                        "driving_license_number": profile.driving_license_number,
+                        "driving_license_expires_on": (
+                            profile.driving_license_expires_on.isoformat()
                         ),
                     },
                 )
@@ -145,7 +155,7 @@ def register(request):
         else:
             messages.success(
                 request,
-                "Аккаунт и карточка клиента созданы. Регистрация ожидает проверки.",
+                "Аккаунт создан и отправлен на проверку.",
             )
             return redirect("accounts:verification")
     return render(request, "accounts/register.html", {"form": form})
@@ -160,99 +170,111 @@ def customer_verification(request):
     if profile.verification_status == UserProfile.VerificationStatus.APPROVED:
         return redirect("home")
 
-    client = profile.client
     form = None
     if profile.verification_status == UserProfile.VerificationStatus.CORRECTIONS_REQUESTED:
-        if client is None:
-            messages.error(
-                request,
-                "Не удалось найти карточку клиента. Обратитесь к администратору.",
-            )
-        else:
-            initial = {
-                "first_name": request.user.first_name,
-                "last_name": request.user.last_name,
-                "email": request.user.email,
-                "phone": client.phone,
-                "document_number": client.document_number,
-                "driving_license_number": client.driving_license_number,
-                "driving_license_expires_on": client.driving_license_expires_on,
-            }
-            form = ClientForm(request.POST or None, initial=initial)
-            if request.method == "POST":
-                if form.is_valid():
-                    try:
-                        with transaction.atomic():
-                            previous_user_values = {
-                                "first_name": request.user.first_name,
-                                "last_name": request.user.last_name,
-                                "email": request.user.email,
-                            }
-                            update_client(
-                                client_id=client.pk,
-                                actor=request.user,
-                                **form.cleaned_data,
-                            )
-                            request.user.first_name = form.cleaned_data["first_name"]
-                            request.user.last_name = form.cleaned_data["last_name"]
-                            request.user.email = form.cleaned_data["email"]
-                            request.user.save(
-                                update_fields=("first_name", "last_name", "email")
-                            )
-                            previous_status = profile.verification_status
-                            profile.verification_status = (
-                                UserProfile.VerificationStatus.PENDING
-                            )
-                            profile.verification_message = ""
-                            profile.save(
-                                update_fields=(
-                                    "verification_status",
-                                    "verification_message",
-                                )
-                            )
-                            record_action(
-                                action=AuditEntry.Action.PROFILE_UPDATED,
-                                object_type="user",
-                                object_id=request.user.pk,
-                                object_label=f"Пользователь {request.user.username}",
-                                actor=request.user,
-                                previous_values={
-                                    **previous_user_values,
-                                    "verification_status": previous_status,
-                                },
-                                new_values={
-                                    "first_name": request.user.first_name,
-                                    "last_name": request.user.last_name,
-                                    "email": request.user.email,
-                                    "verification_status": (
-                                        UserProfile.VerificationStatus.PENDING
-                                    ),
-                                },
-                            )
-                    except ValidationError as error:
-                        if hasattr(error, "message_dict"):
-                            for field, errors in error.message_dict.items():
-                                form_field = field if field in form.fields else None
-                                for message in errors:
-                                    form.add_error(form_field, message)
-                        else:
-                            form.add_error(None, "; ".join(error.messages))
-                    except IntegrityError:
-                        form.add_error(
+        initial = {
+            "first_name": request.user.first_name,
+            "last_name": request.user.last_name,
+            "email": request.user.email,
+            "phone": profile.phone,
+            "document_number": profile.document_number,
+            "driving_license_number": profile.driving_license_number,
+            "driving_license_expires_on": profile.driving_license_expires_on,
+        }
+        form = CustomerDetailsForm(
+            request.POST or None,
+            initial=initial,
+            profile=profile,
+        )
+        if request.method == "POST" and form.is_valid():
+            try:
+                with transaction.atomic():
+                    previous_values = {
+                        "first_name": request.user.first_name,
+                        "last_name": request.user.last_name,
+                        "email": request.user.email,
+                        "phone": profile.phone,
+                        "document_type": profile.document_type,
+                        "document_number": profile.document_number,
+                        "driving_license_number": profile.driving_license_number,
+                        "driving_license_expires_on": (
+                            profile.driving_license_expires_on.isoformat()
+                            if profile.driving_license_expires_on
+                            else ""
+                        ),
+                        "verification_status": profile.verification_status,
+                    }
+                    request.user.first_name = form.cleaned_data["first_name"]
+                    request.user.last_name = form.cleaned_data["last_name"]
+                    request.user.email = form.cleaned_data["email"]
+                    request.user.save(
+                        update_fields=("first_name", "last_name", "email")
+                    )
+                    profile.phone = form.cleaned_data["phone"]
+                    profile.document_type = form.cleaned_data["document_type"]
+                    profile.document_number = form.cleaned_data["document_number"]
+                    profile.driving_license_number = form.cleaned_data[
+                        "driving_license_number"
+                    ]
+                    profile.driving_license_expires_on = form.cleaned_data[
+                        "driving_license_expires_on"
+                    ]
+                    profile.verification_status = (
+                        UserProfile.VerificationStatus.PENDING
+                    )
+                    profile.verification_message = ""
+                    profile.save(
+                        update_fields=(
+                            "phone",
+                            "document_type",
                             "document_number",
-                            "Клиент с таким паспортом уже зарегистрирован.",
+                            "driving_license_number",
+                            "driving_license_expires_on",
+                            "verification_status",
+                            "verification_message",
                         )
-                    else:
-                        messages.success(
-                            request,
-                            "Исправления отправлены. Анкета снова ожидает проверки.",
-                        )
-                        return redirect("accounts:verification")
+                    )
+                    record_action(
+                        action=AuditEntry.Action.PROFILE_UPDATED,
+                        object_type="user",
+                        object_id=request.user.pk,
+                        object_label=f"Пользователь {request.user.username}",
+                        actor=request.user,
+                        previous_values=previous_values,
+                        new_values={
+                            "first_name": request.user.first_name,
+                            "last_name": request.user.last_name,
+                            "email": request.user.email,
+                            "phone": profile.phone,
+                            "document_type": profile.document_type,
+                            "document_number": profile.document_number,
+                            "driving_license_number": (
+                                profile.driving_license_number
+                            ),
+                            "driving_license_expires_on": (
+                                profile.driving_license_expires_on.isoformat()
+                            ),
+                            "verification_status": (
+                                UserProfile.VerificationStatus.PENDING
+                            ),
+                        },
+                    )
+            except IntegrityError:
+                form.add_error(
+                    "document_number",
+                    "Аккаунт с таким номером паспорта уже зарегистрирован.",
+                )
+            else:
+                messages.success(
+                    request,
+                    "Исправления отправлены. Анкета снова ожидает проверки.",
+                )
+                return redirect("accounts:verification")
 
     return render(
         request,
         "accounts/verification.html",
-        {"profile": profile, "client": client, "form": form},
+        {"profile": profile, "form": form},
     )
 
 
@@ -267,7 +289,7 @@ def verification_queue(request):
                 UserProfile.VerificationStatus.CORRECTIONS_REQUESTED,
             ),
         )
-        .select_related("user", "client", "verification_reviewed_by")
+        .select_related("user", "verification_reviewed_by")
         .order_by("created_at", "pk")
     )
     return render(
@@ -289,8 +311,16 @@ def approve_customer(request, user_id):
         if profile.verification_status == UserProfile.VerificationStatus.APPROVED:
             messages.info(request, "Аккаунт уже подтверждён.")
             return redirect("accounts:verification_queue")
-        if profile.client_id is None:
-            messages.error(request, "Нельзя подтвердить аккаунт без карточки клиента.")
+        if not (
+            profile.phone
+            and profile.document_number
+            and profile.driving_license_number
+            and profile.driving_license_expires_on
+        ):
+            messages.error(
+                request,
+                "Нельзя подтвердить аккаунт: заполните данные клиента.",
+            )
             return redirect("accounts:verification_queue")
 
         previous_status = profile.verification_status
@@ -337,10 +367,15 @@ def request_customer_corrections(request, user_id):
         if profile.verification_status == UserProfile.VerificationStatus.APPROVED:
             messages.error(request, "Подтверждённый аккаунт нельзя вернуть на проверку.")
             return redirect("accounts:verification_queue")
-        if profile.client_id is None:
+        if not (
+            profile.phone
+            and profile.document_number
+            and profile.driving_license_number
+            and profile.driving_license_expires_on
+        ):
             messages.error(
                 request,
-                "Нельзя запросить исправления: у аккаунта нет карточки клиента.",
+                "Нельзя запросить исправления: данные клиента не заполнены.",
             )
             return redirect("accounts:verification_queue")
 
@@ -392,21 +427,6 @@ def profile(request):
         }
         with transaction.atomic():
             user = form.save()
-            profile = UserProfile.objects.select_related("client").get(user=user)
-            if profile.role == UserProfile.Role.CUSTOMER and profile.client_id:
-                client = profile.client
-                update_client(
-                    client_id=client.pk,
-                    first_name=user.first_name,
-                    last_name=user.last_name,
-                    phone=client.phone,
-                    email=user.email,
-                    document_type=client.document_type,
-                    document_number=client.document_number,
-                    driving_license_number=client.driving_license_number,
-                    driving_license_expires_on=client.driving_license_expires_on,
-                    actor=user,
-                )
             record_action(
                 action=AuditEntry.Action.PROFILE_UPDATED,
                 object_type="user",
@@ -445,9 +465,145 @@ def change_password(request):
 
 
 @require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
+)
+def customer_list(request):
+    form = CustomerFilterForm(request.GET)
+    is_valid = form.is_valid()
+    customers = customer_list_queryset(
+        request.user,
+        form.cleaned_data if is_valid else {},
+    )
+    return render(
+        request,
+        "accounts/customer_list.html",
+        {
+            "customers": customers,
+            "form": form,
+            "result_count": customers.count(),
+        },
+    )
+
+
+@require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
+)
+def customer_export(request):
+    form = CustomerFilterForm(request.GET)
+    if not form.is_valid():
+        return HttpResponseBadRequest(
+            "Проверьте параметры фильтрации перед экспортом.",
+            content_type="text/plain; charset=utf-8",
+        )
+    response = customer_list_queryset(request.user, form.cleaned_data)
+    rows = (
+        (
+            customer.pk,
+            customer.username,
+            customer.last_name,
+            customer.first_name,
+            customer.email,
+            customer.profile.phone,
+            customer.profile.document_number,
+            customer.profile.driving_license_number,
+            customer.profile.driving_license_expires_on,
+        )
+        for customer in response
+    )
+    return csv_download(
+        filename="customers.csv",
+        headers=(
+            "ID аккаунта",
+            "Логин",
+            "Фамилия",
+            "Имя",
+            "Электронная почта",
+            "Телефон",
+            "Паспорт РФ",
+            "Серия и номер В/У",
+            "В/У действует до",
+        ),
+        rows=rows,
+    )
+
+
+def customer_list_queryset(user, filters):
+    customers = (
+        customers_for_user(user)
+        .filter(profile__verification_status=UserProfile.VerificationStatus.APPROVED)
+        .select_related("profile")
+    )
+    query = filters.get("q", "").strip()
+    if query:
+        customers = customers.filter(
+            Q(username__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+            | Q(email__icontains=query)
+            | Q(profile__phone__icontains=query)
+            | Q(profile__document_number__icontains=query)
+            | Q(profile__driving_license_number__icontains=query)
+        )
+    if filters.get("license_status") == CustomerFilterForm.LicenseStatus.VALID:
+        customers = customers.filter(
+            profile__driving_license_expires_on__gte=timezone.localdate()
+        )
+    elif filters.get("license_status") == CustomerFilterForm.LicenseStatus.EXPIRED:
+        customers = customers.filter(
+            profile__driving_license_expires_on__lt=timezone.localdate()
+        )
+    if filters.get("license_from"):
+        customers = customers.filter(
+            profile__driving_license_expires_on__gte=filters["license_from"]
+        )
+    if filters.get("license_to"):
+        customers = customers.filter(
+            profile__driving_license_expires_on__lte=filters["license_to"]
+        )
+    sort_field = filters.get("sort_by") or "last_name"
+    direction = "-" if filters.get("order") == "desc" else ""
+    order_fields = {
+        "last_name": f"{direction}last_name",
+        "created_at": f"{direction}profile__created_at",
+        "driving_license_expires_on": (
+            f"{direction}profile__driving_license_expires_on"
+        ),
+    }
+    return customers.order_by(order_fields[sort_field], "pk")
+
+
+@require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+    UserProfile.Role.CUSTOMER,
+)
+def customer_detail(request, user_id):
+    customer = get_object_or_404(
+        customers_for_user(request.user).select_related("profile"),
+        pk=user_id,
+    )
+    contracts = contracts_for_user(request.user).filter(customer=customer)
+    return render(
+        request,
+        "accounts/customer_detail.html",
+        {"customer": customer, "contracts": contracts},
+    )
+
+
+@require_GET
 @role_required(UserProfile.Role.ADMINISTRATOR)
 def admin_user_list(request):
-    users = User.objects.select_related("profile", "profile__client")
+    users = User.objects.select_related("profile")
     query = request.GET.get("q", "").strip()
     role = request.GET.get("role", "")
     status = request.GET.get("status", "")
@@ -512,13 +668,12 @@ def admin_user_create(request):
                     new_values={
                         "username": user.username,
                         "role": user.profile.role,
-                        "client_id": user.profile.client_id,
                     },
                 )
         except IntegrityError:
             form.add_error(
                 None,
-                "Логин уже занят или клиентская карточка уже привязана к аккаунту.",
+                "Логин уже занят.",
             )
         else:
             messages.success(request, f"Пользователь {user.username} создан.")
@@ -533,30 +688,15 @@ def admin_user_role(request, user_id):
     profile, _ = UserProfile.objects.get_or_create(user=target)
     form = UserRoleForm(request.POST, profile=profile)
     if not form.is_valid():
-        messages.error(request, "Проверьте выбранную роль и привязку клиентской карточки.")
+        messages.error(request, "Проверьте выбранную роль.")
         return redirect("accounts:admin_users")
 
-    previous_client_id = profile.client_id
     try:
-        with transaction.atomic():
-            target = set_user_role(
-                target_user_id=target.pk,
-                role=form.cleaned_data["role"],
-                actor=request.user,
-            )
-            profile = UserProfile.objects.select_for_update().get(user=target)
-            profile.client = form.cleaned_data["client"]
-            profile.save(update_fields=("client",))
-            if previous_client_id != profile.client_id:
-                record_action(
-                    action=AuditEntry.Action.PROFILE_UPDATED,
-                    object_type="user",
-                    object_id=target.pk,
-                    object_label=f"Пользователь {target.username}",
-                    actor=request.user,
-                    previous_values={"client_id": previous_client_id},
-                    new_values={"client_id": profile.client_id},
-                )
+        target = set_user_role(
+            target_user_id=target.pk,
+            role=form.cleaned_data["role"],
+            actor=request.user,
+        )
     except ValueError as error:
         record_failure(
             action=AuditEntry.Action.USER_ROLE_CHANGED,
@@ -567,8 +707,6 @@ def admin_user_role(request, user_id):
             message=str(error),
         )
         messages.error(request, str(error))
-    except IntegrityError:
-        messages.error(request, "Клиентская карточка уже привязана к другому аккаунту.")
     else:
         messages.success(request, f"Данные пользователя {target.username} сохранены.")
     return redirect("accounts:admin_users")

@@ -8,7 +8,6 @@ from django.utils import timezone
 
 from apps.analytics.services import rental_analytics
 from apps.accounts.models import UserProfile
-from apps.clients.services import create_client
 from apps.contracts.models import AdditionalService
 from apps.contracts.services import ServiceSelection, create_rental_contract
 from apps.fleet.models import Tariff, Vehicle
@@ -36,15 +35,19 @@ class RentalAnalyticsTests(TestCase):
             days=5 + index * 2
         )
         end = start + timedelta(hours=24)
-        client = create_client(
+        customer = get_user_model().objects.create_user(
+            username=f"analytics-customer-{index}",
+            password="Test-Password-Only-2026!",
             first_name=f"Клиент {index}",
             last_name=f"Прокатный {index}",
-            phone=f"+700000000{index:02d}",
-            document_type="TEST",
-            document_number=f"ANALYTICS-{index}",
-            driving_license_number=f"ANALYTICS-LIC-{index}",
-            driving_license_expires_on=end.date() + timedelta(days=365),
         )
+        customer.profile.role = UserProfile.Role.CUSTOMER
+        customer.profile.verification_status = UserProfile.VerificationStatus.APPROVED
+        customer.profile.document_type = "Паспорт РФ"
+        customer.profile.document_number = f"{index:04d} {index + 1:06d}"
+        customer.profile.driving_license_number = f"{index:04d} {index + 1:06d}"
+        customer.profile.driving_license_expires_on = end.date() + timedelta(days=365)
+        customer.profile.save()
         tariff = Tariff.objects.create(
             name=f"Тариф аналитики {index}",
             vehicle_class=vehicle_class,
@@ -67,7 +70,7 @@ class RentalAnalyticsTests(TestCase):
             [ServiceSelection(self.additional_service.pk)] if service else []
         )
         contract = create_rental_contract(
-            client_id=client.pk,
+            customer_id=customer.pk,
             vehicle_class=vehicle_class,
             starts_at=start,
             ends_at=end,

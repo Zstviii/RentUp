@@ -7,7 +7,6 @@ from django.utils import timezone
 
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_action
-from apps.clients.models import Client
 from apps.contracts.models import ContractCharge, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.fleet.models import Vehicle
@@ -50,7 +49,7 @@ def _get_contract_for_update(contract_id):
 
     contract = (
         RentalContract.objects.select_for_update()
-        .select_related("vehicle", "tariff")
+        .select_related("customer", "vehicle", "tariff")
         .filter(pk=contract_id)
         .first()
     )
@@ -212,9 +211,9 @@ def record_issue(
                 "Выдать можно только автомобиль по подтверждённому договору."
             )
 
-        client = Client.objects.get(pk=contract.client_id)
         license_valid_through = timezone.localtime(contract.ends_at).date()
-        if not client.has_valid_license(license_valid_through):
+        license_expires_on = contract.customer.profile.driving_license_expires_on
+        if license_expires_on is None or license_expires_on < license_valid_through:
             raise ValidationError(
                 "Водительское удостоверение должно действовать до окончания аренды."
             )

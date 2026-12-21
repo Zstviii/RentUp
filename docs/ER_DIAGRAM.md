@@ -1,11 +1,11 @@
 # ER-диаграмма RentUp
 
 Диаграмма отражает текущие Django-модели и связи, создаваемые миграциями проекта.
+Данные клиента хранятся в аккаунте и его профиле; отдельной таблицы клиентов нет.
 
 ```mermaid
 erDiagram
-    CLIENT ||--o{ RENTAL_CONTRACT : signs
-    AUTH_USER o|--o{ CLIENT : created_by
+    AUTH_USER ||--o{ RENTAL_CONTRACT : customer
     AUTH_USER o|--o{ RENTAL_CONTRACT : created_by
     TARIFF ||--o{ VEHICLE : assigned_to
     VEHICLE ||--o{ RENTAL_CONTRACT : reserved_for
@@ -19,21 +19,15 @@ erDiagram
     RENTAL_CONTRACT ||--o{ CONTRACT_EVENT : records
     AUTH_USER o|--o{ AUDIT_ENTRY : performs
     AUTH_USER ||--|| USER_PROFILE : has_profile
-    CLIENT o|--o| USER_PROFILE : linked_customer
     AUTH_USER ||--o{ NOTIFICATION : receives
 
-    CLIENT {
+    AUTH_USER {
         bigint id PK
+        varchar username UK
+        varchar password_hash
         varchar first_name
         varchar last_name
-        varchar phone
         varchar email
-        varchar document_type
-        varchar document_number
-        varchar driving_license_number
-        date driving_license_expires_on
-        timestamptz created_at
-        bigint created_by_id FK
     }
 
     TARIFF {
@@ -62,7 +56,7 @@ erDiagram
 
     RENTAL_CONTRACT {
         bigint id PK
-        bigint client_id FK
+        bigint customer_id FK
         bigint vehicle_id FK
         bigint tariff_id FK
         timestamptz starts_at
@@ -78,7 +72,12 @@ erDiagram
         bigint id PK
         bigint user_id FK, UK
         varchar role
-        bigint client_id FK, UK
+        varchar verification_status
+        varchar phone
+        varchar document_type
+        varchar document_number
+        varchar driving_license_number
+        date driving_license_expires_on
         timestamptz created_at
         timestamptz last_activity_at
     }

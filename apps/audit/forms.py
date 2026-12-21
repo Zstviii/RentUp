@@ -15,7 +15,7 @@ class AuditFilterForm(forms.Form):
         required=False,
         choices=(
             ("", "Все объекты"),
-            ("client", "Клиенты"),
+            ("user", "Учётные записи"),
             ("rental_contract", "Договоры"),
         ),
     )

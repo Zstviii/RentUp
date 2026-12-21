@@ -9,7 +9,6 @@ from django.utils import timezone
 
 from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
-from apps.clients.services import create_client
 from apps.contracts.models import RentalContract
 from apps.fleet.models import Tariff, Vehicle
 
@@ -25,18 +24,37 @@ def make_user(username, role):
     return user
 
 
-def make_client_record(*, label, actor=None):
-    return create_client(
-        first_name=f"Клиент {label}",
-        last_name=f"Тестовый {label}",
-        phone=f"+70000000{label:03d}",
-        email=f"client-{label}@example.test",
-        document_type="TEST",
-        document_number=f"ACCOUNT-TEST-{label:03d}",
-        driving_license_number=f"ACCOUNT-LIC-{label:03d}",
-        driving_license_expires_on=timezone.localdate() + timedelta(days=365),
-        actor=actor,
+def make_customer_account(*, label, user=None, verification_status=None):
+    if user is None:
+        user = User.objects.create_user(
+            username=f"test-customer-{label}",
+            password=PASSWORD,
+            first_name=f"Клиент {label}",
+            last_name=f"Тестовый {label}",
+            email=f"customer-{label}@example.test",
+        )
+    profile = user.profile
+    profile.role = UserProfile.Role.CUSTOMER
+    profile.verification_status = (
+        verification_status or UserProfile.VerificationStatus.APPROVED
     )
+    profile.phone = f"+70000000{label:03d}"
+    profile.document_type = "Паспорт РФ"
+    profile.document_number = f"{label:04d} {label:06d}"
+    profile.driving_license_number = f"{label:04d} {label + 1:06d}"
+    profile.driving_license_expires_on = timezone.localdate() + timedelta(days=365)
+    profile.save(
+        update_fields=(
+            "role",
+            "verification_status",
+            "phone",
+            "document_type",
+            "document_number",
+            "driving_license_number",
+            "driving_license_expires_on",
+        )
+    )
+    return user
 
 
 class AccountAuthenticationTests(TestCase):
@@ -53,10 +71,7 @@ class AccountAuthenticationTests(TestCase):
                 response = self.client.get(reverse(f"accounts:{page_name}"))
 
                 self.assertEqual(response.status_code, 200)
-                self.assertNotContains(
-                    response,
-                    f'href="{reverse("clients:list")}"',
-                )
+                self.assertNotContains(response, "Клиенты")
                 self.assertNotContains(
                     response,
                     f'href="{reverse("contracts:list")}"',
@@ -117,14 +132,14 @@ class AccountAuthenticationTests(TestCase):
             user.profile.verification_status,
             UserProfile.VerificationStatus.PENDING,
         )
-        self.assertEqual(user.profile.client.phone, "+79991234567")
-        self.assertEqual(user.profile.client.document_type, "Паспорт РФ")
-        self.assertEqual(user.profile.client.document_number, "1234 567890")
+        self.assertEqual(user.profile.phone, "+79991234567")
+        self.assertEqual(user.profile.document_type, "Паспорт РФ")
+        self.assertEqual(user.profile.document_number, "1234 567890")
         self.assertTrue(user.check_password(PASSWORD))
         self.assertNotEqual(user.password, PASSWORD)
         self.assertTrue(AuditEntry.objects.filter(action=AuditEntry.Action.USER_REGISTERED).exists())
-        self.assertTrue(
-            AuditEntry.objects.filter(action=AuditEntry.Action.CLIENT_CREATED).exists()
+        self.assertFalse(
+            AuditEntry.objects.filter(action="client_created").exists()
         )
 
     def test_registration_rejects_case_insensitive_duplicate_login(self):
@@ -284,23 +299,28 @@ class CustomerVerificationTests(TestCase):
         )
         self.profile = self.customer.profile
         self.profile.verification_status = UserProfile.VerificationStatus.PENDING
-        self.profile.client = create_client(
-            first_name="Тест",
-            last_name="Клиент",
-            phone="+79991112233",
-            email="verify@example.test",
-            document_type="Паспорт РФ",
-            document_number="1234 567890",
-            driving_license_number="9876 543210",
-            driving_license_expires_on=timezone.localdate() + timedelta(days=365),
-            actor=self.manager,
+        self.profile.phone = "+79991112233"
+        self.profile.document_type = "Паспорт РФ"
+        self.profile.document_number = "1234 567890"
+        self.profile.driving_license_number = "9876 543210"
+        self.profile.driving_license_expires_on = (
+            timezone.localdate() + timedelta(days=365)
         )
-        self.profile.save(update_fields=("client", "verification_status"))
+        self.profile.save(
+            update_fields=(
+                "phone",
+                "document_type",
+                "document_number",
+                "driving_license_number",
+                "driving_license_expires_on",
+                "verification_status",
+            )
+        )
 
     def test_pending_customer_is_limited_to_verification_and_logout(self):
         self.client.force_login(self.customer)
 
-        response = self.client.get(reverse("clients:list"))
+        response = self.client.get(reverse("accounts:customers"))
         status_response = self.client.get(reverse("accounts:verification"))
 
         self.assertRedirects(response, reverse("accounts:verification"))
@@ -389,20 +409,19 @@ class CustomerVerificationTests(TestCase):
 
         self.customer.refresh_from_db()
         self.profile.refresh_from_db()
-        self.profile.client.refresh_from_db()
         self.assertRedirects(response, reverse("accounts:verification"))
         self.assertEqual(self.customer.first_name, "Новый")
         self.assertEqual(self.customer.email, "new-verify@example.test")
-        self.assertEqual(self.profile.client.phone, "+79994445566")
-        self.assertEqual(self.profile.client.document_type, "Паспорт РФ")
-        self.assertEqual(self.profile.client.document_number, "2222 222222")
+        self.assertEqual(self.profile.phone, "+79994445566")
+        self.assertEqual(self.profile.document_type, "Паспорт РФ")
+        self.assertEqual(self.profile.document_number, "2222 222222")
         self.assertEqual(
             self.profile.verification_status,
             UserProfile.VerificationStatus.PENDING,
         )
         self.assertEqual(self.profile.verification_message, "")
 
-    def test_customer_profile_updates_are_synced_to_client_card(self):
+    def test_customer_profile_updates_change_account_identity(self):
         self.profile.verification_status = UserProfile.VerificationStatus.APPROVED
         self.profile.save(update_fields=("verification_status",))
         self.client.force_login(self.customer)
@@ -417,11 +436,10 @@ class CustomerVerificationTests(TestCase):
         )
 
         self.customer.refresh_from_db()
-        self.profile.client.refresh_from_db()
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.profile.client.first_name, "Обновлённое")
-        self.assertEqual(self.profile.client.last_name, "Имя")
-        self.assertEqual(self.profile.client.email, "updated@example.test")
+        self.assertEqual(self.customer.first_name, "Обновлённое")
+        self.assertEqual(self.customer.last_name, "Имя")
+        self.assertEqual(self.customer.email, "updated@example.test")
 
 
 class RoleAndDataAccessTests(TestCase):
@@ -429,11 +447,8 @@ class RoleAndDataAccessTests(TestCase):
         self.admin = make_user("role-admin", UserProfile.Role.ADMINISTRATOR)
         self.manager = make_user("role-manager", UserProfile.Role.MANAGER)
         self.employee = make_user("role-employee", UserProfile.Role.EMPLOYEE)
-        self.customer = make_user("role-customer", UserProfile.Role.CUSTOMER)
-        self.employee_client = make_client_record(label=1, actor=self.employee)
-        self.manager_client = make_client_record(label=2, actor=self.manager)
-        self.customer.profile.client = self.employee_client
-        self.customer.profile.save(update_fields=("client",))
+        self.customer = make_customer_account(label=1)
+        self.manager_customer = make_customer_account(label=2)
         self.tariff = Tariff.objects.create(
             name="Тариф разграничения",
             vehicle_class="economy",
@@ -449,18 +464,18 @@ class RoleAndDataAccessTests(TestCase):
             tariff=self.tariff,
         )
         self.employee_contract = self._make_contract(
-            client=self.employee_client,
+            customer=self.customer,
             owner=self.employee,
         )
         self.manager_contract = self._make_contract(
-            client=self.manager_client,
+            customer=self.manager_customer,
             owner=self.manager,
         )
 
-    def _make_contract(self, *, client, owner):
+    def _make_contract(self, *, customer, owner):
         starts_at = timezone.now().replace(microsecond=0) + timedelta(days=10)
         return RentalContract.objects.create(
-            client=client,
+            customer=customer,
             vehicle=self.vehicle,
             tariff=self.tariff,
             starts_at=starts_at,
@@ -490,36 +505,37 @@ class RoleAndDataAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_customer_sees_only_linked_client_and_contract(self):
+    def test_customer_sees_only_own_account_and_contract(self):
         self.client.force_login(self.customer)
 
-        clients_response = self.client.get(reverse("clients:list"))
+        customers_response = self.client.get(reverse("accounts:customers"))
         contracts_response = self.client.get(reverse("contracts:list"))
         foreign_contract_response = self.client.get(
             reverse("contracts:detail", args=(self.manager_contract.pk,))
         )
 
-        self.assertEqual(clients_response.context["result_count"], 1)
+        self.assertEqual(customers_response.context["result_count"], 1)
         self.assertEqual(contracts_response.context["result_count"], 1)
         self.assertEqual(foreign_contract_response.status_code, 404)
 
-    def test_employee_export_excludes_another_users_client(self):
+    def test_employee_export_excludes_another_users_customer(self):
         self.client.force_login(self.employee)
 
-        response = self.client.get(reverse("clients:export"))
+        response = self.client.get(reverse("accounts:customer_export"))
 
         content = response.content.decode("utf-8-sig")
-        self.assertIn(self.employee_client.document_number, content)
-        self.assertNotIn(self.manager_client.document_number, content)
+        self.assertIn(self.customer.profile.document_number, content)
+        self.assertNotIn(self.manager_customer.profile.document_number, content)
 
-    def test_employee_cannot_delete_client(self):
+    def test_customer_profile_is_read_only_to_employee(self):
         self.client.force_login(self.employee)
 
         response = self.client.post(
-            reverse("clients:delete", args=(self.employee_client.pk,))
+            reverse("accounts:customer_detail", args=(self.customer.pk,)),
+            {"first_name": "Изменено"},
         )
 
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 405)
 
     def test_employee_cannot_open_another_users_contract(self):
         self.client.force_login(self.employee)
@@ -530,12 +546,11 @@ class RoleAndDataAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_employee_cannot_edit_another_users_client(self):
+    def test_employee_cannot_view_customer_outside_assigned_contracts(self):
         self.client.force_login(self.employee)
 
-        response = self.client.post(
-            reverse("clients:edit", args=(self.manager_client.pk,)),
-            {"first_name": "Несанкционировано"},
+        response = self.client.get(
+            reverse("accounts:customer_detail", args=(self.manager_customer.pk,)),
         )
 
         self.assertEqual(response.status_code, 404)
@@ -549,10 +564,10 @@ class RoleAndDataAccessTests(TestCase):
         self.assertIn(f"\n{self.employee_contract.pk},", content)
         self.assertNotIn(f"\n{self.manager_contract.pk},", content)
 
-    def test_manager_can_view_all_client_records(self):
+    def test_manager_can_view_all_customer_accounts(self):
         self.client.force_login(self.manager)
 
-        response = self.client.get(reverse("clients:list"))
+        response = self.client.get(reverse("accounts:customers"))
 
         self.assertEqual(response.context["result_count"], 2)
 
@@ -561,7 +576,7 @@ class RoleAndDataAccessTests(TestCase):
 
         response = self.client.post(
             reverse("accounts:admin_user_role", args=(self.employee.pk,)),
-            {"role": UserProfile.Role.MANAGER, "client": ""},
+            {"role": UserProfile.Role.MANAGER},
         )
 
         self.employee.profile.refresh_from_db()
@@ -585,7 +600,6 @@ class RoleAndDataAccessTests(TestCase):
                 "last_name": "Сотрудник",
                 "email": "employee@example.test",
                 "role": UserProfile.Role.EMPLOYEE,
-                "client": "",
                 "password1": PASSWORD,
                 "password2": PASSWORD,
             },
@@ -617,7 +631,7 @@ class RoleAndDataAccessTests(TestCase):
 
         response = self.client.post(
             reverse("accounts:admin_user_role", args=(self.admin.pk,)),
-            {"role": UserProfile.Role.MANAGER, "client": ""},
+            {"role": UserProfile.Role.MANAGER},
         )
 
         self.admin.profile.refresh_from_db()

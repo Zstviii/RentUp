@@ -6,8 +6,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.services import record_user_activity
+from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
-from apps.clients.services import create_client, update_client
 
 
 class AuditJournalTests(TestCase):
@@ -19,36 +19,45 @@ class AuditJournalTests(TestCase):
         user.profile.role = "manager"
         user.profile.save(update_fields=("role",))
         self.client.force_login(user)
-        self.client_record = create_client(
+
+    def test_customer_changes_store_previous_and_new_values(self):
+        user = get_user_model().objects.create_user(
+            username="audit-customer",
+            password="test-password-only",
             first_name="Елена",
             last_name="Журналова",
-            phone="+70000000077",
-            document_type="TEST",
-            document_number="AUDIT-CLIENT-001",
-            driving_license_number="AUDIT-LIC-001",
-            driving_license_expires_on=timezone.localdate() + timedelta(days=365),
+            email="audit@example.test",
+        )
+        profile = user.profile
+        profile.role = UserProfile.Role.CUSTOMER
+        profile.verification_status = (
+            UserProfile.VerificationStatus.CORRECTIONS_REQUESTED
+        )
+        profile.verification_message = "Исправьте данные."
+        profile.phone = "+70000000077"
+        profile.document_type = "Паспорт РФ"
+        profile.document_number = "1234 567890"
+        profile.driving_license_number = "1234 567891"
+        profile.driving_license_expires_on = timezone.localdate() + timedelta(days=365)
+        profile.save()
+        self.client.force_login(user)
+
+        self.client.post(
+            reverse("accounts:verification"),
+            {
+                "first_name": "Елена",
+                "last_name": "Обновлённая",
+                "email": "audit@example.test",
+                "phone": "+70000000078",
+                "document_number": "1234 567890",
+                "driving_license_number": "1234 567891",
+                "driving_license_expires_on": (
+                    timezone.localdate() + timedelta(days=730)
+                ).isoformat(),
+            },
         )
 
-    def test_client_changes_store_previous_and_new_values(self):
-        user = get_user_model().objects.create_user(
-            username="audit-operator",
-            password="test-password-only",
-            first_name="Тестовый",
-            last_name="Оператор",
-        )
-        update_client(
-            client_id=self.client_record.pk,
-            first_name="Елена",
-            last_name="Обновлённая",
-            phone="+70000000078",
-            document_type="TEST",
-            document_number="AUDIT-CLIENT-001",
-            driving_license_number="AUDIT-LIC-001",
-            driving_license_expires_on=timezone.localdate() + timedelta(days=730),
-            actor=user,
-        )
-
-        entry = AuditEntry.objects.get(action=AuditEntry.Action.CLIENT_UPDATED)
+        entry = AuditEntry.objects.get(action=AuditEntry.Action.PROFILE_UPDATED)
         self.assertEqual(entry.actor, user)
         self.assertEqual(entry.result, AuditEntry.Result.SUCCESS)
         self.assertEqual(entry.previous_values["last_name"], "Журналова")
@@ -57,24 +66,21 @@ class AuditJournalTests(TestCase):
         self.assertEqual(entry.new_values["phone"], "+70000000078")
 
     def test_activity_page_filters_saved_entries(self):
-        update_client(
-            client_id=self.client_record.pk,
-            first_name="Елена",
-            last_name="Обновлённая",
-            phone="+70000000079",
-            document_type="TEST",
-            document_number="AUDIT-CLIENT-001",
-            driving_license_number="AUDIT-LIC-001",
-            driving_license_expires_on=timezone.localdate() + timedelta(days=730),
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.PROFILE_UPDATED,
+            object_type="user",
+            object_label="Пользователь audit-customer",
+            previous_values={"last_name": "Журналова"},
+            new_values={"last_name": "Обновлённая", "phone": "+70000000079"},
         )
 
         response = self.client.get(
             reverse("audit:list"),
             {
-                "action": AuditEntry.Action.CLIENT_UPDATED,
-                "object_type": "client",
+                "action": AuditEntry.Action.PROFILE_UPDATED,
+                "object_type": "user",
                 "result": AuditEntry.Result.SUCCESS,
-                "q": "Обновлённая",
+                "q": "audit-customer",
             },
         )
 
@@ -83,6 +89,11 @@ class AuditJournalTests(TestCase):
         self.assertContains(response, "Обновлённая")
 
     def test_activity_page_renders_distinct_success_and_failure_results(self):
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.USER_REGISTERED,
+            object_type="user",
+            object_label="Пользователь successful-account",
+        )
         AuditEntry.objects.create(
             action=AuditEntry.Action.LOGIN_FAILURE,
             object_type="user",
@@ -99,20 +110,17 @@ class AuditJournalTests(TestCase):
         self.assertContains(response, "Ошибка")
 
     def test_activity_page_renders_only_changed_fields_in_plain_language(self):
-        update_client(
-            client_id=self.client_record.pk,
-            first_name="Елена",
-            last_name="Обновлённая",
-            phone="+70000000078",
-            document_type="TEST",
-            document_number="AUDIT-CLIENT-001",
-            driving_license_number="AUDIT-LIC-001",
-            driving_license_expires_on=timezone.localdate() + timedelta(days=730),
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.PROFILE_UPDATED,
+            object_type="user",
+            object_label="Пользователь audit-customer",
+            previous_values={"last_name": "Журналова", "phone": "+70000000077"},
+            new_values={"last_name": "Обновлённая", "phone": "+70000000078"},
         )
 
         response = self.client.get(
             reverse("audit:list"),
-            {"action": AuditEntry.Action.CLIENT_UPDATED},
+            {"action": AuditEntry.Action.PROFILE_UPDATED},
         )
 
         self.assertEqual(response.status_code, 200)
@@ -213,10 +221,3 @@ class AuditJournalTests(TestCase):
         self.assertNotIn("→", summary)
         self.assertNotIn("и ещё", summary)
         self.assertIn("Ожидает проверки → Подтверждён", html)
-
-    def test_new_client_entry_is_persisted_without_optional_user(self):
-        entry = AuditEntry.objects.get(action=AuditEntry.Action.CLIENT_CREATED)
-
-        self.assertIsNone(entry.actor)
-        self.assertEqual(entry.object_id, str(self.client_record.pk))
-        self.assertEqual(entry.new_values["document_number"], "AUDIT-CLIENT-001")

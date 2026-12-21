@@ -12,8 +12,8 @@
         </div>
     </div>
 
-    {% if not has_clients %}
-        <div class="notice notice-warning">Нет доступных клиентов. Клиенту нужно зарегистрироваться и пройти проверку данных, после этого его карточка появится здесь.</div>
+    {% if not has_customers %}
+        <div class="notice notice-warning">Нет доступных клиентов. Клиенту нужно зарегистрироваться и пройти проверку данных, после этого аккаунт появится здесь.</div>
     {% endif %}
     {% if not has_vehicle_classes %}
         <div class="notice notice-warning">Нет автомобилей с активным тарифом и статусом «Готов к аренде».</div>
@@ -49,7 +49,7 @@
         </fieldset>
 
         <div class="form-actions">
-            <button class="button button-primary" type="submit"{% if not has_clients or not has_vehicle_classes %} disabled{% endif %}>Создать договор</button>
+            <button class="button button-primary" type="submit"{% if not has_customers or not has_vehicle_classes %} disabled{% endif %}>Создать договор</button>
             <a class="button button-quiet" href="{% url 'contracts:list' %}">Отмена</a>
         </div>
     </form>

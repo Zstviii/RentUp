@@ -4,9 +4,6 @@ from django.db import models
 
 class AuditEntry(models.Model):
     class Action(models.TextChoices):
-        CLIENT_CREATED = "client_created", "Создание клиента"
-        CLIENT_UPDATED = "client_updated", "Изменение клиента"
-        CLIENT_DELETED = "client_deleted", "Удаление клиента"
         CONTRACT_CREATED = "contract_created", "Создание договора"
         VEHICLE_ISSUED = "vehicle_issued", "Выдача автомобиля"
         VEHICLE_RETURNED = "vehicle_returned", "Возврат автомобиля"
@@ -23,6 +20,10 @@ class AuditEntry(models.Model):
         USER_CORRECTIONS_REQUESTED = (
             "user_corrections_requested",
             "Запрос исправлений в анкете",
+        )
+        HISTORICAL_PROFILE_DATA = (
+            "historical_profile_data",
+            "Исторические данные профиля",
         )
 
     class Result(models.TextChoices):

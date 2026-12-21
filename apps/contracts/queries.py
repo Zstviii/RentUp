@@ -5,7 +5,8 @@ from apps.contracts.models import RentalContract
 
 def filter_contracts(filters, *, queryset=None):
     contracts = queryset if queryset is not None else RentalContract.objects.select_related(
-        "client",
+        "customer",
+        "customer__profile",
         "vehicle",
         "tariff",
     )
@@ -13,10 +14,10 @@ def filter_contracts(filters, *, queryset=None):
 
     if query:
         search = (
-            Q(client__first_name__icontains=query)
-            | Q(client__last_name__icontains=query)
-            | Q(client__phone__icontains=query)
-            | Q(client__document_number__icontains=query)
+            Q(customer__first_name__icontains=query)
+            | Q(customer__last_name__icontains=query)
+            | Q(customer__profile__phone__icontains=query)
+            | Q(customer__profile__document_number__icontains=query)
             | Q(vehicle__registration_number__icontains=query)
             | Q(vehicle__vin__icontains=query)
             | Q(vehicle__make__icontains=query)
@@ -47,15 +48,15 @@ def filter_contracts(filters, *, queryset=None):
         "starts_at": "starts_at",
         "estimated_amount": "estimated_amount",
         "created_at": "created_at",
-        "client": "client__last_name",
+        "customer": "customer__last_name",
         "vehicle": "vehicle__registration_number",
     }
     ordering = ordering_fields[sort_field]
 
-    if sort_field == "client":
+    if sort_field == "customer":
         return contracts.order_by(
             f"{direction}{ordering}",
-            f"{direction}client__first_name",
+            f"{direction}customer__first_name",
             "pk",
         )
     return contracts.order_by(f"{direction}{ordering}", "pk")

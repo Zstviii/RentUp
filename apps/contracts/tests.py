@@ -11,8 +11,6 @@ from django.utils import timezone
 
 from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
-from apps.clients.models import Client
-from apps.clients.services import create_client
 from apps.contracts.models import AdditionalService, ContractCharge, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.contracts.services import ServiceSelection, create_rental_contract
@@ -169,16 +167,25 @@ class RentalContractPersistenceTests(TestCase):
         self.client.force_login(user)
         self.start = timezone.now().replace(microsecond=0) + timedelta(days=30)
         self.end = self.start + timedelta(hours=25)
-        self.client_record = Client.objects.create(
+        self.customer = get_user_model().objects.create_user(
+            username="contract-test-customer",
+            password="Test-Password-Only-2026!",
             first_name="Иван",
             last_name="Тестовый",
-            phone="+70000000000",
-            email="",
-            document_type="passport",
-            document_number="TEST-CLIENT-001",
-            driving_license_number="TEST-LICENSE-001",
-            driving_license_expires_on=self.end.date() + timedelta(days=1),
         )
+        self.customer.profile.role = UserProfile.Role.CUSTOMER
+        self.customer.profile.verification_status = (
+            UserProfile.VerificationStatus.APPROVED
+        )
+        self.customer.profile.document_type = "Паспорт РФ"
+        self.customer.profile.document_number = "1234 567890"
+        self.customer.profile.driving_license_number = "1234 567891"
+        self.customer.profile.driving_license_expires_on = (
+            self.end.date() + timedelta(days=1)
+        )
+        self.customer.profile.save()
+        self.customer.refresh_from_db()
+        self.customer.profile.refresh_from_db()
         self.tariff = Tariff.objects.create(
             name="Тестовый эконом",
             vehicle_class="economy",
@@ -209,14 +216,14 @@ class RentalContractPersistenceTests(TestCase):
         )
 
     def test_license_must_cover_the_planned_rental_end(self):
-        self.client_record.driving_license_expires_on = self.start.date() - timedelta(
-            days=1
+        self.customer.profile.driving_license_expires_on = (
+            self.start.date() - timedelta(days=1)
         )
-        self.client_record.save(update_fields=["driving_license_expires_on"])
+        self.customer.profile.save(update_fields=("driving_license_expires_on",))
 
         with self.assertRaises(ValidationError):
             create_rental_contract(
-                client_id=self.client_record.pk,
+                customer_id=self.customer.pk,
                 vehicle_class="economy",
                 starts_at=self.start,
                 ends_at=self.end,
@@ -226,15 +233,15 @@ class RentalContractPersistenceTests(TestCase):
 
     def test_issue_rechecks_license_after_contract_confirmation(self):
         contract = create_rental_contract(
-            client_id=self.client_record.pk,
+            customer_id=self.customer.pk,
             vehicle_class="economy",
             starts_at=self.start,
             ends_at=self.end,
         )
-        self.client_record.driving_license_expires_on = self.start.date() - timedelta(
-            days=1
+        self.customer.profile.driving_license_expires_on = (
+            self.start.date() - timedelta(days=1)
         )
-        self.client_record.save(update_fields=["driving_license_expires_on"])
+        self.customer.profile.save(update_fields=("driving_license_expires_on",))
 
         with self.assertRaises(ValidationError):
             record_issue(
@@ -250,7 +257,7 @@ class RentalContractPersistenceTests(TestCase):
 
     def test_return_at_issue_time_is_rejected_without_partial_writes(self):
         contract = create_rental_contract(
-            client_id=self.client_record.pk,
+            customer_id=self.customer.pk,
             vehicle_class="economy",
             starts_at=self.start,
             ends_at=self.end,
@@ -277,7 +284,7 @@ class RentalContractPersistenceTests(TestCase):
 
     def test_return_with_lower_mileage_is_rejected_without_partial_writes(self):
         contract = create_rental_contract(
-            client_id=self.client_record.pk,
+            customer_id=self.customer.pk,
             vehicle_class="economy",
             starts_at=self.start,
             ends_at=self.end,
@@ -304,7 +311,7 @@ class RentalContractPersistenceTests(TestCase):
 
     def test_services_and_return_charges_are_persisted(self):
         contract = create_rental_contract(
-            client_id=self.client_record.pk,
+            customer_id=self.customer.pk,
             vehicle_class="economy",
             starts_at=self.start,
             ends_at=self.end,
@@ -371,22 +378,11 @@ class RentalContractPersistenceTests(TestCase):
             ).exists()
         )
 
-    def test_rental_scenario_uses_existing_client_through_contract_screens(self):
-        client_record = create_client(
-            first_name="Мария",
-            last_name="Сценариева",
-            phone="+70000000011",
-            email="maria@example.test",
-            document_type="Паспорт РФ",
-            document_number="1234 567891",
-            driving_license_number="1234 567891",
-            driving_license_expires_on=self.end.date() + timedelta(days=1),
-        )
-
+    def test_rental_scenario_uses_customer_account_through_contract_screens(self):
         contract_response = self.client.post(
             reverse("contracts:create"),
             {
-                "client": client_record.pk,
+                "customer": self.customer.pk,
                 "vehicle_class": "economy",
                 "starts_at": self.start.strftime("%Y-%m-%dT%H:%M"),
                 "ends_at": self.end.strftime("%Y-%m-%dT%H:%M"),
@@ -399,7 +395,7 @@ class RentalContractPersistenceTests(TestCase):
             },
         )
         self.assertEqual(contract_response.status_code, 302)
-        contract = RentalContract.objects.get(client=client_record)
+        contract = RentalContract.objects.get(customer=self.customer)
 
         issue_response = self.client.post(
             reverse("contracts:detail", args=[contract.pk]),
@@ -437,15 +433,15 @@ class RentalContractPersistenceTests(TestCase):
         )
 
     def test_contract_screen_shows_license_error_and_saves_nothing(self):
-        self.client_record.driving_license_expires_on = self.start.date() - timedelta(
-            days=1
+        self.customer.profile.driving_license_expires_on = (
+            self.start.date() - timedelta(days=1)
         )
-        self.client_record.save(update_fields=["driving_license_expires_on"])
+        self.customer.profile.save(update_fields=("driving_license_expires_on",))
 
         response = self.client.post(
             reverse("contracts:create"),
             {
-                "client": self.client_record.pk,
+                "customer": self.customer.pk,
                 "vehicle_class": "economy",
                 "starts_at": self.start.strftime("%Y-%m-%dT%H:%M"),
                 "ends_at": self.end.strftime("%Y-%m-%dT%H:%M"),
@@ -467,7 +463,7 @@ class RentalContractPersistenceTests(TestCase):
 
     def test_contract_filters_and_csv_export_share_the_same_result_set(self):
         create_rental_contract(
-            client_id=self.client_record.pk,
+            customer_id=self.customer.pk,
             vehicle_class="economy",
             starts_at=self.start,
             ends_at=self.end,

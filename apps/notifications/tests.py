@@ -8,7 +8,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import UserProfile
-from apps.clients.services import create_client
 from apps.contracts.services import create_rental_contract
 from apps.fleet.models import Tariff, Vehicle
 from apps.notifications.models import Notification
@@ -29,7 +28,12 @@ class NotificationTests(TestCase):
             password=PASSWORD,
         )
         self.customer.profile.role = UserProfile.Role.CUSTOMER
-        self.customer.profile.save(update_fields=("role",))
+        self.customer.profile.driving_license_expires_on = (
+            timezone.localdate() + timedelta(days=365)
+        )
+        self.customer.profile.save(
+            update_fields=("role", "driving_license_expires_on")
+        )
         self.other_customer.profile.role = UserProfile.Role.CUSTOMER
         self.other_customer.profile.save(update_fields=("role",))
 
@@ -107,17 +111,6 @@ class NotificationTests(TestCase):
         self.assertContains(response, notification.title)
 
     def test_contract_lifecycle_creates_three_notification_types(self):
-        client_record = create_client(
-            first_name="Уведомляемый",
-            last_name="Клиент",
-            phone="+70000000991",
-            document_type="TEST",
-            document_number="NOTIFICATION-CLIENT-01",
-            driving_license_number="NOTIFICATION-LIC-01",
-            driving_license_expires_on=timezone.localdate() + timedelta(days=365),
-        )
-        self.customer.profile.client = client_record
-        self.customer.profile.save(update_fields=("client",))
         tariff = Tariff.objects.create(
             name="Тариф уведомлений",
             vehicle_class="economy",
@@ -138,7 +131,7 @@ class NotificationTests(TestCase):
         )
         issued_at = timezone.now().replace(microsecond=0)
         contract = create_rental_contract(
-            client_id=client_record.pk,
+            customer_id=self.customer.pk,
             vehicle_class="economy",
             starts_at=issued_at - timedelta(hours=1),
             ends_at=issued_at + timedelta(hours=1),

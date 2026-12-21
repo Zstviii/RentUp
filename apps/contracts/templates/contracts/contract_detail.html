@@ -10,14 +10,15 @@
         <h1>Договор №{{ contract.pk }}</h1>
         <span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span>
     </div>
-    <a class="button button-secondary" href="{% url 'clients:detail' client_id=contract.client_id %}">Карточка клиента</a>
+    <a class="button button-secondary" href="{% url 'accounts:customer_detail' user_id=contract.customer_id %}">Профиль клиента</a>
 </section>
 
 <section class="detail-grid">
     <article class="panel">
         <h2>Условия аренды</h2>
         <dl class="detail-list">
-            <div><dt>Клиент</dt><dd>{{ contract.client }}</dd></div>
+            <div><dt>Клиент</dt><dd>{{ contract.customer.get_full_name|default:contract.customer.username }}</dd></div>
+            <div><dt>Телефон</dt><dd>{{ contract.customer.profile.phone }}</dd></div>
             <div><dt>Автомобиль</dt><dd>{{ contract.vehicle }}</dd></div>
             <div><dt>Тариф</dt><dd>{{ contract.tariff.name }}</dd></div>
             <div><dt>Начало</dt><dd>{{ contract.starts_at|date:"d.m.Y H:i" }}</dd></div>

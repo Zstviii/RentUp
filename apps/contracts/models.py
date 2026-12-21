@@ -17,10 +17,11 @@ class RentalContract(models.Model):
         CANCELLED = "cancelled", "Отменён"
         CLOSED = "closed", "Закрыт"
 
-    client = models.ForeignKey(
-        "clients.Client",
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="contracts",
+        verbose_name="клиент",
     )
     vehicle = models.ForeignKey(
         "fleet.Vehicle",
@@ -144,7 +145,8 @@ class RentalContract(models.Model):
         }
 
     def __str__(self):
-        return f"Договор №{self.pk} — {self.client}"
+        customer_name = self.customer.get_full_name() or self.customer.username
+        return f"Договор №{self.pk} — {customer_name}"
 
 
 class AdditionalService(models.Model):

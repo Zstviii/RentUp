@@ -26,6 +26,13 @@ urlpatterns = [
     ),
     path("profile/", views.profile, name="profile"),
     path("password/", views.change_password, name="password"),
+    path("customers/", views.customer_list, name="customers"),
+    path("customers/export.csv", views.customer_export, name="customer_export"),
+    path(
+        "customers/<int:user_id>/",
+        views.customer_detail,
+        name="customer_detail",
+    ),
     path("manage/", views.admin_user_list, name="admin_users"),
     path("manage/users/new/", views.admin_user_create, name="admin_user_create"),
     path(

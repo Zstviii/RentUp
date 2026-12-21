@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}{{ customer.get_full_name|default:customer.username }} — RentUp{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs"><a href="{% url 'accounts:customers' %}">Клиенты</a><span>/</span><span>Профиль клиента</span></div>
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Аккаунт клиента</p>
+        <h1>{{ customer.get_full_name|default:customer.username }}</h1>
+        <p class="muted">{{ customer.username }}</p>
+    </div>
+</section>
+
+<section class="detail-grid">
+    <article class="panel">
+        <h2>Контактные данные</h2>
+        <dl class="detail-list">
+            <div><dt>Телефон</dt><dd>{{ customer.profile.phone|default:"—" }}</dd></div>
+            <div><dt>Электронная почта</dt><dd>{{ customer.email|default:"—" }}</dd></div>
+        </dl>
+    </article>
+    <article class="panel">
+        <h2>Документы</h2>
+        <dl class="detail-list">
+            <div><dt>Паспорт РФ</dt><dd>{{ customer.profile.document_number|default:"—" }}</dd></div>
+            <div><dt>Серия и номер В/У</dt><dd>{{ customer.profile.driving_license_number|default:"—" }}</dd></div>
+            <div><dt>В/У действует до</dt><dd>{{ customer.profile.driving_license_expires_on|date:"d.m.Y"|default:"—" }}</dd></div>
+        </dl>
+    </article>
+</section>
+
+<section class="panel">
+    <div class="section-heading"><h2>Договоры</h2><span class="result-count">{{ contracts|length }}</span></div>
+    {% if contracts %}
+        <ul class="record-list">
+            {% for contract in contracts %}
+                <li>
+                    <a href="{% url 'contracts:detail' contract_id=contract.pk %}">Договор №{{ contract.pk }}</a>
+                    <span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="muted">Договоров пока нет.</p>
+    {% endif %}
+</section>
+{% endblock %}

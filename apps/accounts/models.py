@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower
 
 
 class UserProfile(models.Model):
@@ -40,15 +41,23 @@ class UserProfile(models.Model):
         blank=True,
         related_name="reviewed_customer_profiles",
     )
-    client = models.OneToOneField(
-        "clients.Client",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="account",
-    )
+    phone = models.CharField(max_length=30, blank=True)
+    document_type = models.CharField(max_length=50, blank=True)
+    document_number = models.CharField(max_length=50, blank=True)
+    driving_license_number = models.CharField(max_length=50, blank=True)
+    driving_license_expires_on = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_activity_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower("document_type"),
+                Lower("document_number"),
+                condition=~models.Q(document_number=""),
+                name="profile_document_number_uniq",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user.username} — {self.get_role_display()}"

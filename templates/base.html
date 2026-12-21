@@ -59,9 +59,9 @@
                             <a href="{% url 'home' %}"
                                class="{% if current_url == 'home' %}nav-current{% endif %}"
                                {% if current_url == 'home' %}aria-current="page"{% endif %}>Главная</a>
-                            <a href="{% url 'clients:list' %}"
-                               class="{% if current_namespace == 'clients' %}nav-current{% endif %}"
-                               {% if current_namespace == 'clients' %}aria-current="page"{% endif %}>Клиенты</a>
+                            <a href="{% url 'accounts:customers' %}"
+                               class="{% if current_namespace == 'accounts' and current_url == 'customers' or current_namespace == 'accounts' and current_url == 'customer_detail' %}nav-current{% endif %}"
+                               {% if current_namespace == 'accounts' and current_url == 'customers' or current_namespace == 'accounts' and current_url == 'customer_detail' %}aria-current="page"{% endif %}>Клиенты</a>
                             <a href="{% url 'contracts:list' %}"
                                class="{% if current_namespace == 'contracts' and current_url != 'create' %}nav-current{% endif %}"
                                {% if current_namespace == 'contracts' and current_url != 'create' %}aria-current="page"{% endif %}>Договоры</a>

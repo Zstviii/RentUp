@@ -27,16 +27,12 @@
                         </div>
                         <span class="status-pill{% if profile.verification_status == 'corrections_requested' %} status-corrections_requested{% else %} status-pending{% endif %}">{{ profile.get_verification_status_display }}</span>
                     </div>
-                    {% if profile.client %}
-                        <dl class="detail-list">
-                            <div><dt>Телефон</dt><dd>{{ profile.client.phone }}</dd></div>
-                            <div><dt>Паспорт РФ</dt><dd>{{ profile.client.document_number }}</dd></div>
-                            <div><dt>Серия и номер В/У</dt><dd>{{ profile.client.driving_license_number }}</dd></div>
-                            <div><dt>В/У действует до</dt><dd>{{ profile.client.driving_license_expires_on|date:"d.m.Y" }}</dd></div>
-                        </dl>
-                    {% else %}
-                        <p class="field-error">У аккаунта отсутствует карточка клиента.</p>
-                    {% endif %}
+                    <dl class="detail-list">
+                        <div><dt>Телефон</dt><dd>{{ profile.phone|default:"—" }}</dd></div>
+                        <div><dt>Паспорт РФ</dt><dd>{{ profile.document_number|default:"—" }}</dd></div>
+                        <div><dt>Серия и номер В/У</dt><dd>{{ profile.driving_license_number|default:"—" }}</dd></div>
+                        <div><dt>В/У действует до</dt><dd>{{ profile.driving_license_expires_on|date:"d.m.Y"|default:"—" }}</dd></div>
+                    </dl>
                     {% if profile.verification_message %}
                         <p><strong>Последний комментарий:</strong> {{ profile.verification_message }}</p>
                     {% endif %}

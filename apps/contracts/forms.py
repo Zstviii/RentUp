@@ -1,16 +1,26 @@
 from decimal import Decimal
 
 from django import forms
+from django.contrib.auth import get_user_model
 from django.db.models import F
 
-from apps.clients.models import Client
+from apps.accounts.models import UserProfile
 from apps.contracts.models import AdditionalService, RentalContract
 from apps.fleet.models import Vehicle
 
+User = get_user_model()
+
+
+class CustomerChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, customer):
+        name = customer.get_full_name() or customer.username
+        phone = customer.profile.phone
+        return f"{name} · {phone}" if phone else name
+
 
 class RentalContractForm(forms.Form):
-    client = forms.ModelChoiceField(
-        queryset=Client.objects.none(),
+    customer = CustomerChoiceField(
+        queryset=User.objects.none(),
         label="Клиент",
     )
     vehicle_class = forms.ChoiceField(label="Класс автомобиля", choices=())
@@ -53,10 +63,14 @@ class RentalContractForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["client"].queryset = Client.objects.order_by(
-            "last_name",
-            "first_name",
-            "pk",
+        self.fields["customer"].queryset = (
+            User.objects.filter(
+                profile__role=UserProfile.Role.CUSTOMER,
+                profile__verification_status=UserProfile.VerificationStatus.APPROVED,
+                is_active=True,
+            )
+            .select_related("profile")
+            .order_by("last_name", "first_name", "pk")
         )
         self.fields["services"].queryset = AdditionalService.objects.filter(
             is_active=True
@@ -129,7 +143,7 @@ class ContractFilterForm(forms.Form):
             ("starts_at", "Начало аренды"),
             ("estimated_amount", "Расчётная сумма"),
             ("created_at", "Дата создания"),
-            ("client", "Фамилия клиента"),
+            ("customer", "Фамилия клиента"),
             ("vehicle", "Автомобиль"),
         ),
         initial="starts_at",

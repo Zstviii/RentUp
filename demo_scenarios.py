@@ -1,10 +1,11 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.clients.models import Client
+from apps.accounts.models import UserProfile
 from apps.contracts.models import AdditionalService, RentalContract
 from apps.contracts.services import ServiceSelection, create_rental_contract
 from apps.fleet.models import Tariff, Vehicle
@@ -14,24 +15,40 @@ from apps.returns.services import (
     record_return,
 )
 
+User = get_user_model()
+
 
 def prepare_demo_data(first_start):
-    client, _ = Client.objects.get_or_create(
-        document_type="demo",
-        document_number="DEMO-SCENARIO-CLIENT",
+    customer, created = User.objects.get_or_create(
+        username="demo-scenario-customer",
         defaults={
             "first_name": "Демо",
             "last_name": "Клиент",
-            "phone": "+70000000001",
             "email": "demo@example.com",
-            "driving_license_number": "DEMO-SCENARIO-LICENSE",
-            "driving_license_expires_on": (first_start.date() + timedelta(days=365)),
         },
     )
-
-    if not client.has_valid_license(first_start.date()):
-        client.driving_license_expires_on = first_start.date() + timedelta(days=365)
-        client.save(update_fields=["driving_license_expires_on"])
+    if created:
+        customer.set_unusable_password()
+        customer.save(update_fields=("password",))
+    profile, _ = UserProfile.objects.get_or_create(user=customer)
+    profile.role = UserProfile.Role.CUSTOMER
+    profile.verification_status = UserProfile.VerificationStatus.APPROVED
+    profile.phone = "+70000000001"
+    profile.document_type = "DEMO"
+    profile.document_number = "DEMO-SCENARIO-CLIENT"
+    profile.driving_license_number = "DEMO-SCENARIO-LICENSE"
+    profile.driving_license_expires_on = first_start.date() + timedelta(days=365)
+    profile.save(
+        update_fields=(
+            "role",
+            "verification_status",
+            "phone",
+            "document_type",
+            "document_number",
+            "driving_license_number",
+            "driving_license_expires_on",
+        )
+    )
 
     tariff, _ = Tariff.objects.get_or_create(
         name="Демо тариф сценариев",
@@ -99,7 +116,7 @@ def prepare_demo_data(first_start):
         },
     )
 
-    return client, vehicle, child_seat, gps
+    return customer, vehicle, child_seat, gps
 
 
 def run_scenarios():
@@ -109,11 +126,11 @@ def run_scenarios():
     )
     first_start = now + timedelta(days=2 + completed_runs * 3)
 
-    client, vehicle, child_seat, gps = prepare_demo_data(first_start)
+    customer, vehicle, child_seat, gps = prepare_demo_data(first_start)
 
     first_end = first_start + timedelta(hours=25)
     first_contract = create_rental_contract(
-        client_id=client.pk,
+        customer_id=customer.pk,
         vehicle_class="demo",
         starts_at=first_start,
         ends_at=first_end,
@@ -167,7 +184,7 @@ def run_scenarios():
     second_start = first_return.returned_at + timedelta(days=1)
     second_end = second_start + timedelta(hours=24)
     second_contract = create_rental_contract(
-        client_id=client.pk,
+        customer_id=customer.pk,
         vehicle_class="demo",
         starts_at=second_start,
         ends_at=second_end,
@@ -197,7 +214,7 @@ def run_scenarios():
 
     try:
         create_rental_contract(
-            client_id=client.pk,
+            customer_id=customer.pk,
             vehicle_class="demo",
             starts_at=second_end + timedelta(days=1),
             ends_at=second_end + timedelta(days=2),

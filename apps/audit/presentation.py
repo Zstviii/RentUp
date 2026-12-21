@@ -20,7 +20,7 @@ FIELD_LABELS = {
     "role": "Роль",
     "is_active": "Статус учётной записи",
     "verification_status": "Проверка учётной записи",
-    "client_id": "Клиент",
+    "customer_id": "Клиент",
     "vehicle_id": "Автомобиль",
     "status": "Статус договора",
     "contract_status": "Статус договора",
@@ -99,8 +99,6 @@ def _format_quantity(value):
 
 def _format_value(key, value):
     if value is None:
-        if key == "client_id":
-            return "Не привязан"
         if key == "vehicle_id":
             return "Не указан"
         return "Не указано"

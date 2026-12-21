@@ -42,6 +42,8 @@ def set_user_role(*, target_user_id, role, actor):
     _lock_active_administrators()
     target = User.objects.select_for_update().get(pk=target_user_id)
     profile, _ = UserProfile.objects.select_for_update().get_or_create(user=target)
+    if role == UserProfile.Role.CUSTOMER and profile.role != UserProfile.Role.CUSTOMER:
+        raise ValueError("Клиентские аккаунты создаются только через регистрацию.")
     if (
         target.is_active
         and profile.role == UserProfile.Role.ADMINISTRATOR

@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -7,14 +8,13 @@ from django.views.decorators.http import require_http_methods, require_GET
 
 from apps.accounts.models import UserProfile
 from apps.accounts.permissions import (
-    clients_for_user,
+    customers_for_user,
     contracts_for_user,
     has_role,
     role_required,
 )
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_failure
-from apps.clients.models import Client
 from apps.contracts.forms import ContractFilterForm, RentalContractForm
 from apps.contracts.models import RentalContract
 from apps.contracts.queries import filter_contracts
@@ -25,6 +25,8 @@ from apps.returns.models import RentalIssue, RentalReturn
 from apps.returns.services import get_contract_history, record_issue, record_return
 from config.csv_exports import csv_download
 from config.utils import add_service_error, service_error_messages
+
+User = get_user_model()
 
 
 def _aware_datetime(value):
@@ -79,9 +81,9 @@ def contract_export(request):
     rows = (
         (
             contract.pk,
-            contract.client.last_name,
-            contract.client.first_name,
-            contract.client.phone,
+            contract.customer.last_name,
+            contract.customer.first_name,
+            contract.customer.profile.phone,
             contract.vehicle.registration_number,
             contract.vehicle.make,
             contract.vehicle.model,
@@ -123,14 +125,21 @@ def contract_export(request):
 )
 def contract_create(request):
     initial = {}
-    if request.method == "GET" and request.GET.get("client_id"):
-        initial["client"] = request.GET["client_id"]
+    if request.method == "GET" and request.GET.get("customer_id"):
+        initial["customer"] = request.GET["customer_id"]
 
     form = RentalContractForm(
         request.POST if request.method == "POST" else None,
         initial=initial,
     )
-    form.fields["client"].queryset = clients_for_user(request.user)
+    form.fields["customer"].queryset = (
+        customers_for_user(request.user)
+        .filter(
+            profile__verification_status=UserProfile.VerificationStatus.APPROVED,
+            is_active=True,
+        )
+        .select_related("profile")
+    )
 
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
@@ -139,7 +148,7 @@ def contract_create(request):
         ]
         try:
             contract = create_rental_contract(
-                client_id=data["client"].pk,
+                customer_id=data["customer"].pk,
                 vehicle_class=data["vehicle_class"],
                 starts_at=_aware_datetime(data["starts_at"]),
                 ends_at=_aware_datetime(data["ends_at"]),
@@ -149,7 +158,7 @@ def contract_create(request):
                 actor=request.user,
             )
         except (
-            Client.DoesNotExist,
+            User.DoesNotExist,
             ValidationError,
             ValueError,
             Vehicle.DoesNotExist,
@@ -179,7 +188,7 @@ def contract_create(request):
         "contracts/contract_form.html",
         {
             "form": form,
-            "has_clients": form.fields["client"].queryset.exists(),
+            "has_customers": form.fields["customer"].queryset.exists(),
             "has_vehicle_classes": len(form.fields["vehicle_class"].choices) > 1,
         },
     )
@@ -231,7 +240,7 @@ def contract_detail(request, contract_id):
                     )
                     return redirect("contracts:list")
                 except (
-                    Client.DoesNotExist,
+                    User.DoesNotExist,
                     ValidationError,
                     ValueError,
                     Vehicle.DoesNotExist,
@@ -284,7 +293,7 @@ def contract_detail(request, contract_id):
                     )
                     return redirect("contracts:list")
                 except (
-                    Client.DoesNotExist,
+                    User.DoesNotExist,
                     ValidationError,
                     ValueError,
                     Vehicle.DoesNotExist,
