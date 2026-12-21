@@ -25,7 +25,6 @@ def record_user_activity(
         result=result,
         actor=user,
         message=message,
-        new_values={"username": label},
     )
 
 

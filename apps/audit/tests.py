@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.services import record_user_activity
 from apps.audit.models import AuditEntry
 from apps.clients.services import create_client, update_client
 
@@ -121,6 +122,74 @@ class AuditJournalTests(TestCase):
         self.assertContains(response, "Телефон")
         self.assertNotContains(response, "last_name")
         self.assertNotContains(response, "first_name")
+
+    def test_login_activity_does_not_show_username_as_a_change(self):
+        entry = record_user_activity(
+            action=AuditEntry.Action.LOGIN_SUCCESS,
+            username="audit-test-manager",
+        )
+
+        self.assertEqual(entry.new_values, {})
+
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.LOGIN_SUCCESS,
+            object_type="user",
+            object_label="Пользователь audit-test-manager",
+            new_values={"username": "audit-test-manager"},
+        )
+
+        response = self.client.get(reverse("audit:list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "<strong>Логин</strong>")
+        self.assertNotContains(response, "<strong>Логин:</strong>")
+
+    def test_contract_status_summary_shows_only_current_status(self):
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.CONTRACT_CREATED,
+            object_type="rental_contract",
+            object_label="Договор № 123",
+            previous_values={"status": "in_rent"},
+            new_values={"status": "closed", "estimated_amount": "12000.00"},
+        )
+
+        response = self.client.get(
+            reverse("audit:list"),
+            {"action": AuditEntry.Action.CONTRACT_CREATED},
+        )
+        html = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertRegex(
+            html,
+            r"<summary>\s*<strong>Статус договора:</strong>\s*Закрыт",
+        )
+        summary = html.split("<summary>", 1)[1].split("</summary>", 1)[0]
+        self.assertNotIn("и ещё", summary)
+        self.assertIn("В аренде → Закрыт", html)
+
+    def test_user_creation_summary_omits_change_count(self):
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.USER_REGISTERED,
+            object_type="user",
+            object_label="Пользователь new-account",
+            new_values={
+                "username": "new-account",
+                "role": "customer",
+            },
+        )
+
+        response = self.client.get(
+            reverse("audit:list"),
+            {"action": AuditEntry.Action.USER_REGISTERED},
+        )
+        html = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        summary = html.split("<summary>", 1)[1].split("</summary>", 1)[0]
+        self.assertNotIn("и ещё", summary)
+        self.assertIn("Логин", html)
+        self.assertIn("Роль", html)
 
     def test_new_client_entry_is_persisted_without_optional_user(self):
         entry = AuditEntry.objects.get(action=AuditEntry.Action.CLIENT_CREATED)

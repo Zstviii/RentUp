@@ -41,9 +41,26 @@ def activity_list(request):
     result_count = entries.count()
     entries = list(entries)
     for entry in entries:
+        previous_values = (
+            entry.previous_values if isinstance(entry.previous_values, dict) else {}
+        )
+        new_values = entry.new_values if isinstance(entry.new_values, dict) else {}
+        if entry.action in {
+            AuditEntry.Action.LOGIN_SUCCESS,
+            AuditEntry.Action.LOGIN_FAILURE,
+            AuditEntry.Action.LOGOUT,
+        }:
+            previous_values = {
+                key: value
+                for key, value in previous_values.items()
+                if key != "username"
+            }
+            new_values = {
+                key: value for key, value in new_values.items() if key != "username"
+            }
         entry.change_rows = build_change_rows(
-            entry.previous_values,
-            entry.new_values,
+            previous_values,
+            new_values,
         )
 
     return render(
