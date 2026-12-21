@@ -1,3 +1,4 @@
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
@@ -38,8 +39,9 @@ def activity_list(request):
         if filters["date_to"]:
             entries = entries.filter(created_at__date__lte=filters["date_to"])
 
-    result_count = entries.count()
-    entries = list(entries)
+    page_obj = Paginator(entries, 25).get_page(request.GET.get("page"))
+    result_count = page_obj.paginator.count
+    entries = page_obj.object_list
     for entry in entries:
         previous_values = (
             entry.previous_values if isinstance(entry.previous_values, dict) else {}
@@ -63,8 +65,16 @@ def activity_list(request):
             new_values,
         )
 
+    pagination_filters = request.GET.copy()
+    pagination_filters.pop("page", None)
     return render(
         request,
         "audit/activity_list.html",
-        {"form": form, "entries": entries, "result_count": result_count},
+        {
+            "form": form,
+            "entries": entries,
+            "result_count": result_count,
+            "page_obj": page_obj,
+            "pagination_query": pagination_filters.urlencode(),
+        },
     )

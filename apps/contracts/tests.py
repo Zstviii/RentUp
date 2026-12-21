@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
+from apps.contracts.forms import ContractFilterForm, RentalContractForm
 from apps.contracts.models import AdditionalService, ContractCharge, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.contracts.services import ServiceSelection, create_rental_contract
@@ -233,6 +234,14 @@ class RentalContractPersistenceTests(TestCase):
             )
 
         self.assertFalse(RentalContract.objects.exists())
+
+    def test_vehicle_class_choices_use_russian_labels(self):
+        rental_form = RentalContractForm()
+        filter_form = ContractFilterForm()
+
+        self.assertIn(("economy", "Эконом"), rental_form.fields["vehicle_class"].choices)
+        self.assertIn(("economy", "Эконом"), filter_form.fields["vehicle_class"].choices)
+        self.assertEqual(str(self.tariff), "Тестовый эконом — Эконом")
 
     def test_license_must_be_valid_when_rental_starts(self):
         self.customer.profile.driving_license_valid_from = (

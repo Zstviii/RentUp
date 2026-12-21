@@ -69,6 +69,105 @@ a:hover {
     letter-spacing: -1px;
 }
 
+.mobile-menu-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    max-width: calc(100vw - 126px);
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: white;
+    color: var(--ink);
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.mobile-menu-toggle:hover {
+    border-color: #abc9b8;
+    background: var(--green-soft);
+}
+
+.mobile-menu-toggle:focus-visible {
+    outline: 3px solid rgb(29 100 79 / 20%);
+    outline-offset: 2px;
+}
+
+.mobile-menu-icon {
+    position: relative;
+    display: inline-block;
+    width: 18px;
+    height: 14px;
+    border-top: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+}
+
+.mobile-menu-icon::after {
+    position: absolute;
+    top: 4px;
+    left: 0;
+    width: 100%;
+    border-top: 2px solid currentColor;
+    content: "";
+}
+
+.mobile-menu-toggle[aria-expanded="true"] .mobile-menu-icon {
+    border-color: transparent;
+}
+
+.mobile-menu-toggle[aria-expanded="true"] .mobile-menu-icon::before,
+.mobile-menu-toggle[aria-expanded="true"] .mobile-menu-icon::after {
+    position: absolute;
+    top: 6px;
+    left: 0;
+    width: 100%;
+    border-top: 2px solid currentColor;
+    content: "";
+}
+
+.mobile-menu-toggle[aria-expanded="true"] .mobile-menu-icon::before {
+    transform: rotate(-45deg);
+}
+
+.mobile-menu-toggle[aria-expanded="true"] .mobile-menu-icon::after {
+    transform: rotate(45deg);
+}
+
+.mobile-menu-label-open {
+    display: none;
+}
+
+.mobile-current-page {
+    display: inline-block;
+    flex: 0 1 150px;
+    overflow: hidden;
+    min-width: 0;
+    max-width: 150px;
+    padding-left: 9px;
+    border-left: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mobile-menu-toggle[aria-expanded="true"] .mobile-menu-label-closed {
+    display: none;
+}
+
+.mobile-menu-toggle[aria-expanded="true"] .mobile-current-page {
+    display: none;
+}
+
+.mobile-menu-toggle[aria-expanded="true"] .mobile-menu-label-open {
+    display: inline;
+}
+
 .primary-nav,
 .account-nav {
     display: flex;
@@ -499,6 +598,12 @@ a:hover {
 
 .account-stats .stat-card {
     min-width: 125px;
+    min-height: 96px;
+    padding: 16px;
+}
+
+.account-stats .stat-card strong {
+    font-size: 32px;
 }
 
 .page-shell {
@@ -625,6 +730,10 @@ small {
 
 .stats-grid {
     margin-bottom: 22px;
+}
+
+.account-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .stat-card,
@@ -878,6 +987,18 @@ label {
 
 .table-wrap {
     overflow-x: auto;
+}
+
+.pagination,
+.pagination-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pagination {
+    justify-content: space-between;
+    margin-top: 18px;
 }
 
 table {
@@ -1204,32 +1325,47 @@ tbody tr:last-child td {
         padding: 12px 14px;
     }
 
-    .header-top,
+    .header-top {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .js .mobile-menu-toggle {
+        display: inline-flex;
+    }
+
+    .js .site-header:not(.mobile-navigation-open) .account-nav,
+    .js .site-header:not(.mobile-navigation-open) .header-main {
+        display: none;
+    }
+
+    .account-nav {
+        grid-column: 1 / -1;
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        overflow: visible;
+        padding-top: 6px;
+        border-top: 1px solid var(--line);
+    }
+
     .header-main {
         align-items: flex-start;
         flex-direction: column;
         gap: 8px;
     }
 
-    .account-nav,
     .primary-nav {
         width: 100%;
         justify-content: flex-start;
-    }
-
-    .account-nav {
-        padding-top: 6px;
-        border-top: 1px solid var(--line);
-    }
-
-    .header-main {
-        margin-top: 10px;
-        padding-top: 10px;
+        flex-wrap: wrap;
     }
 
     .site-header nav a {
-        padding: 7px 9px;
-        font-size: 13px;
+        padding: 6px 8px;
+        font-size: 12px;
     }
 
     .site-header nav .nav-link,
@@ -1240,6 +1376,17 @@ tbody tr:last-child td {
 
     .header-main .nav-action {
         margin-left: 0;
+        padding: 7px 9px;
+    }
+
+    .account-stats .stat-card {
+        min-width: 0;
+        padding: 12px;
+    }
+
+    .pagination {
+        align-items: flex-start;
+        flex-direction: column;
     }
 
     .page-shell {
@@ -1259,6 +1406,10 @@ tbody tr:last-child td {
     .filter-grid,
     .analytics-grid {
         grid-template-columns: 1fr;
+    }
+
+    .account-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .profile-layout {

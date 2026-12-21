@@ -1,17 +1,31 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.analytics.forms import AnalyticsPeriodForm
 from apps.analytics.services import rental_analytics
 from apps.accounts.models import UserProfile
 from apps.contracts.models import AdditionalService
 from apps.contracts.services import ServiceSelection, create_rental_contract
 from apps.fleet.models import Tariff, Vehicle
 from apps.returns.services import record_issue, record_return
+
+
+class AnalyticsPeriodFormTests(SimpleTestCase):
+    def test_date_inputs_render_initial_values_in_browser_format(self):
+        form = AnalyticsPeriodForm(
+            initial={
+                "date_from": date(2026, 3, 5),
+                "date_to": date(2026, 3, 12),
+            }
+        )
+
+        self.assertIn('value="2026-03-05"', form.as_p())
+        self.assertIn('value="2026-03-12"', form.as_p())
 
 
 class RentalAnalyticsTests(TestCase):
@@ -121,7 +135,7 @@ class RentalAnalyticsTests(TestCase):
         self.assertEqual(report["unique_vehicles"], 2)
         self.assertEqual(
             {row["label"]: row["rental_count"] for row in report["vehicle_classes"]},
-            {"comfort": 1, "economy": 1},
+            {"Комфорт": 1, "Эконом": 1},
         )
         self.assertEqual(report["services"][0]["service_name"], "Аналитическая услуга")
 

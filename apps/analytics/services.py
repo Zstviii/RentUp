@@ -5,6 +5,8 @@ from django.db.models import Count, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
+from apps.fleet.presentation import vehicle_class_label
+
 from apps.contracts.models import ContractService, RentalContract
 from apps.returns.models import RentalReturn
 
@@ -69,7 +71,9 @@ def rental_analytics(*, date_from, date_to):
         default=0,
     )
     for row in class_rows:
-        row["label"] = row.pop("contract__vehicle__vehicle_class")
+        row["label"] = vehicle_class_label(
+            row.pop("contract__vehicle__vehicle_class")
+        )
         row["width_percent"] = _chart_width(row["rental_count"], max_class_count)
 
     month_rows = list(

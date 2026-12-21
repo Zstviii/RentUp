@@ -20,6 +20,7 @@ from apps.contracts.models import RentalContract
 from apps.contracts.queries import filter_contracts
 from apps.contracts.services import ServiceSelection, create_rental_contract
 from apps.fleet.models import Vehicle
+from apps.fleet.presentation import vehicle_class_label
 from apps.returns.forms import RentalIssueForm, RentalReturnForm
 from apps.returns.models import RentalIssue, RentalReturn
 from apps.returns.services import get_contract_history, record_issue, record_return
@@ -87,7 +88,7 @@ def contract_export(request):
             contract.vehicle.registration_number,
             contract.vehicle.make,
             contract.vehicle.model,
-            contract.vehicle.vehicle_class,
+            vehicle_class_label(contract.vehicle.vehicle_class),
             contract.starts_at,
             contract.ends_at,
             contract.get_status_display(),

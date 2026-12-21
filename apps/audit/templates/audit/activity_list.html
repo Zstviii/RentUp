@@ -85,5 +85,18 @@
     {% else %}
         <div class="empty-state"><h2>Записей не найдено</h2><p class="muted">Сбросьте фильтры или измените условия поиска.</p></div>
     {% endif %}
+    {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="pagination" aria-label="Страницы журнала">
+            <span class="muted">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+            <div class="pagination-actions">
+                {% if page_obj.has_previous %}
+                    <a class="button button-secondary" href="?{{ pagination_query }}{% if pagination_query %}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Назад</a>
+                {% endif %}
+                {% if page_obj.has_next %}
+                    <a class="button button-secondary" href="?{{ pagination_query }}{% if pagination_query %}&amp;{% endif %}page={{ page_obj.next_page_number }}">Далее</a>
+                {% endif %}
+            </div>
+        </nav>
+    {% endif %}
 </section>
 {% endblock %}

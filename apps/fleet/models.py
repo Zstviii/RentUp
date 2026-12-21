@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from apps.fleet.presentation import vehicle_class_label
+
 
 class Tariff(models.Model):
     name = models.CharField(max_length=100)
@@ -57,7 +59,7 @@ class Tariff(models.Model):
         return super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.name} — {self.vehicle_class}"
+        return f"{self.name} — {vehicle_class_label(self.vehicle_class)}"
 
 
 class Vehicle(models.Model):

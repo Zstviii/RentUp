@@ -5,7 +5,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}RentUp{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'clients/site.css' %}">
+    <script>document.documentElement.classList.add("js");</script>
+    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261222">
 </head>
 <body>
     <header class="site-header">
@@ -13,8 +14,15 @@
             {% with current_namespace=request.resolver_match.namespace current_url=request.resolver_match.url_name %}
                 <div class="header-top">
                     <a class="brand" href="{% url 'home' %}">RentUp</a>
+                    <button class="mobile-menu-toggle" type="button" aria-expanded="false"
+                            aria-controls="account-navigation{% if current_namespace != 'accounts' or current_url != 'login' and current_url != 'register' and current_url != 'verification' %} primary-navigation{% endif %}">
+                        <span class="mobile-menu-icon" aria-hidden="true"></span>
+                        <span class="mobile-menu-label-closed">Меню</span>
+                        <span class="mobile-current-page"></span>
+                        <span class="mobile-menu-label-open">Скрыть меню</span>
+                    </button>
                     {% if request.user.is_authenticated %}
-                        <nav class="account-nav" aria-label="Профиль и уведомления">
+                        <nav id="account-navigation" class="account-nav" aria-label="Профиль и уведомления">
                             {% if user_role == "customer" and current_namespace == "accounts" and current_url == "verification" %}
                                 <a href="{% url 'accounts:verification' %}" class="nav-current" aria-current="page">Проверка регистрации</a>
                             {% else %}
@@ -43,7 +51,7 @@
                             </form>
                         </nav>
                     {% else %}
-                        <nav class="account-nav" aria-label="Вход">
+                        <nav id="account-navigation" class="account-nav" aria-label="Вход">
                             <a href="{% url 'accounts:login' %}"
                                class="{% if current_namespace == 'accounts' and current_url == 'login' %}nav-current{% endif %}"
                                {% if current_namespace == 'accounts' and current_url == 'login' %}aria-current="page"{% endif %}>Войти</a>
@@ -54,7 +62,7 @@
                     {% endif %}
                 </div>
                 {% if current_namespace != "accounts" or current_url != "login" and current_url != "register" and current_url != "verification" %}
-                    <div class="header-main">
+                    <div id="primary-navigation" class="header-main">
                         <nav class="primary-nav" aria-label="Основная навигация">
                             <a href="{% url 'home' %}"
                                class="{% if current_url == 'home' %}nav-current{% endif %}"
@@ -97,5 +105,60 @@
         {% endif %}
         {% block content %}{% endblock %}
     </main>
+    <script>
+        (() => {
+            const siteHeader = document.querySelector(".site-header");
+            const mobileMenuToggle = document.querySelector(".mobile-menu-toggle");
+            const mobileNavigation = window.matchMedia("(max-width: 720px)");
+            const activeNavigationItem = siteHeader.querySelector(
+                '[aria-current="page"]',
+            );
+            const currentPageLabel =
+                mobileMenuToggle.querySelector(".mobile-current-page");
+
+            const closeMobileNavigation = () => {
+                siteHeader.classList.remove("mobile-navigation-open");
+                mobileMenuToggle.setAttribute("aria-expanded", "false");
+            };
+
+            if (activeNavigationItem) {
+                const activeLabel = activeNavigationItem.cloneNode(true);
+                activeLabel.querySelector(".notification-count")?.remove();
+                currentPageLabel.textContent = activeLabel.textContent.trim();
+            }
+
+            const synchronizeMobileNavigation = () => {
+                if (!mobileNavigation.matches) {
+                    closeMobileNavigation();
+                }
+            };
+
+            mobileMenuToggle.addEventListener("click", () => {
+                const isExpanded =
+                    mobileMenuToggle.getAttribute("aria-expanded") === "true";
+                mobileMenuToggle.setAttribute("aria-expanded", String(!isExpanded));
+                siteHeader.classList.toggle("mobile-navigation-open", !isExpanded);
+            });
+            mobileNavigation.addEventListener(
+                "change",
+                synchronizeMobileNavigation,
+            );
+            siteHeader
+                .querySelectorAll("#account-navigation a, #primary-navigation a")
+                .forEach((link) => {
+                    link.addEventListener("click", closeMobileNavigation);
+                });
+            window.addEventListener("pageshow", closeMobileNavigation);
+            siteHeader.addEventListener("keydown", (event) => {
+                if (
+                    event.key === "Escape" &&
+                    mobileMenuToggle.getAttribute("aria-expanded") === "true"
+                ) {
+                    closeMobileNavigation();
+                    mobileMenuToggle.focus();
+                }
+            });
+        })();
+    </script>
 </body>
 </html>

@@ -102,6 +102,36 @@ class AuditJournalTests(TestCase):
         self.assertEqual(response.context["result_count"], 1)
         self.assertContains(response, "Обновлённая")
 
+    def test_activity_page_paginates_and_preserves_filters(self):
+        AuditEntry.objects.bulk_create(
+            [
+                AuditEntry(
+                    action=AuditEntry.Action.USER_REGISTERED,
+                    object_type="user",
+                    object_label=f"Пользователь paginate-{index}",
+                )
+                for index in range(26)
+            ]
+        )
+
+        response = self.client.get(reverse("audit:list"), {"q": "paginate"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["result_count"], 26)
+        self.assertEqual(len(response.context["entries"]), 25)
+        self.assertContains(response, "Страница 1 из 2")
+        self.assertIn("q=paginate&amp;page=2", response.content.decode())
+
+        second_page = self.client.get(
+            reverse("audit:list"),
+            {"q": "paginate", "page": 2},
+        )
+
+        self.assertEqual(second_page.status_code, 200)
+        self.assertEqual(len(second_page.context["entries"]), 1)
+        self.assertContains(second_page, "Страница 2 из 2")
+        self.assertIn("q=paginate&amp;page=1", second_page.content.decode())
+
     def test_activity_page_renders_distinct_success_and_failure_results(self):
         AuditEntry.objects.create(
             action=AuditEntry.Action.USER_REGISTERED,

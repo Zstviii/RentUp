@@ -7,6 +7,7 @@ from django.db.models import F
 from apps.accounts.models import UserProfile
 from apps.contracts.models import AdditionalService, RentalContract
 from apps.fleet.models import Vehicle
+from apps.fleet.presentation import vehicle_class_label
 
 User = get_user_model()
 
@@ -87,7 +88,10 @@ class RentalContractForm(forms.Form):
         )
         self.fields["vehicle_class"].choices = [
             ("", "Выберите класс"),
-            *((vehicle_class, vehicle_class) for vehicle_class in vehicle_classes),
+            *(
+                (vehicle_class, vehicle_class_label(vehicle_class))
+                for vehicle_class in vehicle_classes
+            ),
         ]
 
     def clean(self):
@@ -168,7 +172,10 @@ class ContractFilterForm(forms.Form):
         )
         self.fields["vehicle_class"].choices = [
             ("", "Все классы"),
-            *((vehicle_class, vehicle_class) for vehicle_class in classes),
+            *(
+                (vehicle_class, vehicle_class_label(vehicle_class))
+                for vehicle_class in classes
+            ),
         ]
 
     def clean(self):
