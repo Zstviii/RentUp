@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.db import models
+from django.utils import timezone
 
 from apps.accounts.models import UserProfile
 from apps.accounts.validators import (
@@ -25,6 +26,22 @@ def _clean_unique_passport_number(value, *, profile=None):
     if profiles.exists():
         raise forms.ValidationError("Аккаунт с таким номером паспорта уже зарегистрирован.")
     return number
+
+
+def _clean_driving_license_dates(form, cleaned_data):
+    valid_from = cleaned_data.get("driving_license_valid_from")
+    expires_on = cleaned_data.get("driving_license_expires_on")
+    if valid_from and valid_from > timezone.localdate():
+        form.add_error(
+            "driving_license_valid_from",
+            "Дата выдачи В/У не может быть в будущем.",
+        )
+    if valid_from and expires_on and expires_on < valid_from:
+        form.add_error(
+            "driving_license_expires_on",
+            "Дата окончания В/У не может быть раньше даты выдачи.",
+        )
+    return cleaned_data
 
 
 class CaseInsensitiveAuthenticationForm(AuthenticationForm):
@@ -59,8 +76,12 @@ class RegistrationForm(UserCreationForm):
         label="Серия и номер В/У",
         help_text="10 цифр: 4 цифры серии и 6 цифр номера. Разделители не обязательны.",
     )
+    driving_license_valid_from = forms.DateField(
+        label="Дата выдачи В/У",
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+    )
     driving_license_expires_on = forms.DateField(
-        label="В/У действует до",
+        label="Дата окончания В/У",
         widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
     )
 
@@ -92,6 +113,9 @@ class RegistrationForm(UserCreationForm):
             "В/У",
         )
 
+    def clean(self):
+        return _clean_driving_license_dates(self, super().clean())
+
 
 class CustomerDetailsForm(forms.Form):
     first_name = forms.CharField(max_length=100, label="Имя")
@@ -118,8 +142,15 @@ class CustomerDetailsForm(forms.Form):
         label="Серия и номер В/У",
         help_text="10 цифр: 4 цифры серии и 6 цифр номера. Разделители не обязательны.",
     )
+    driving_license_valid_from = forms.DateField(
+        label="Дата выдачи В/У",
+        widget=forms.DateInput(
+            format="%Y-%m-%d",
+            attrs={"type": "date"},
+        ),
+    )
     driving_license_expires_on = forms.DateField(
-        label="В/У действует до",
+        label="Дата окончания В/У",
         widget=forms.DateInput(
             format="%Y-%m-%d",
             attrs={"type": "date"},
@@ -154,7 +185,7 @@ class CustomerDetailsForm(forms.Form):
     def clean(self):
         cleaned_data = super().clean()
         cleaned_data["document_type"] = "Паспорт РФ"
-        return cleaned_data
+        return _clean_driving_license_dates(self, cleaned_data)
 
 class ProfileForm(forms.ModelForm):
     class Meta:
@@ -240,13 +271,13 @@ class CustomerFilterForm(forms.Form):
         required=False,
         choices=[("", "Любой статус"), *LicenseStatus.choices],
     )
-    license_from = forms.DateField(
-        label="В/У действует с",
+    license_issued_on = forms.DateField(
+        label="Дата выдачи В/У",
         required=False,
         widget=forms.DateInput(attrs={"type": "date"}),
     )
-    license_to = forms.DateField(
-        label="В/У действует по",
+    license_expires_on = forms.DateField(
+        label="Дата окончания В/У",
         required=False,
         widget=forms.DateInput(attrs={"type": "date"}),
     )
@@ -257,7 +288,7 @@ class CustomerFilterForm(forms.Form):
             ("", "Фамилия"),
             ("last_name", "Фамилия"),
             ("created_at", "Дата регистрации"),
-            ("driving_license_expires_on", "Срок действия В/У"),
+            ("driving_license_expires_on", "Дата окончания В/У"),
         ),
         initial="last_name",
     )
@@ -274,11 +305,15 @@ class CustomerFilterForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
-        license_from = cleaned_data.get("license_from")
-        license_to = cleaned_data.get("license_to")
-        if license_from and license_to and license_to < license_from:
+        license_issued_on = cleaned_data.get("license_issued_on")
+        license_expires_on = cleaned_data.get("license_expires_on")
+        if (
+            license_issued_on
+            and license_expires_on
+            and license_expires_on < license_issued_on
+        ):
             self.add_error(
-                "license_to",
-                "Конечная дата должна быть не раньше начальной.",
+                "license_expires_on",
+                "Дата окончания В/У должна быть не раньше даты выдачи.",
             )
         return cleaned_data

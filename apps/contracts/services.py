@@ -179,6 +179,7 @@ def create_rental_contract(
         discount_amount=discount_amount,
     )
     service_selections = _normalize_service_selections(services)
+    rental_start_date = timezone.localtime(starts_at).date()
     rental_end_date = timezone.localtime(ends_at).date()
 
     customer = (
@@ -194,12 +195,12 @@ def create_rental_contract(
     if customer is None:
         raise User.DoesNotExist(f"Подтверждённый аккаунт клиента {customer_id} не найден.")
 
-    if (
-        customer.profile.driving_license_expires_on is None
-        or customer.profile.driving_license_expires_on < rental_end_date
+    if not customer.profile.driving_license_covers(
+        rental_start_date,
+        rental_end_date,
     ):
         raise ValidationError(
-            "Водительское удостоверение должно действовать до окончания аренды."
+            "Водительское удостоверение должно действовать в течение всего срока аренды."
         )
 
     candidate_ids = list(
@@ -239,12 +240,12 @@ def create_rental_contract(
                     f"Подтверждённый аккаунт клиента {customer_id} не найден."
                 )
 
-            if (
-                profile.driving_license_expires_on is None
-                or profile.driving_license_expires_on < rental_end_date
+            if not profile.driving_license_covers(
+                rental_start_date,
+                rental_end_date,
             ):
                 raise ValidationError(
-                    "Водительское удостоверение должно действовать до окончания аренды."
+                    "Водительское удостоверение должно действовать в течение всего срока аренды."
                 )
 
             selected_services = {

@@ -25,7 +25,8 @@
         <dl class="detail-list">
             <div><dt>Паспорт РФ</dt><dd>{{ customer.profile.document_number|default:"—" }}</dd></div>
             <div><dt>Серия и номер В/У</dt><dd>{{ customer.profile.driving_license_number|default:"—" }}</dd></div>
-            <div><dt>В/У действует до</dt><dd>{{ customer.profile.driving_license_expires_on|date:"d.m.Y"|default:"—" }}</dd></div>
+            <div><dt>Дата выдачи В/У</dt><dd>{{ customer.profile.driving_license_valid_from|date:"d.m.Y"|default:"—" }}</dd></div>
+            <div><dt>Дата окончания В/У</dt><dd>{{ customer.profile.driving_license_expires_on|date:"d.m.Y"|default:"—" }}</dd></div>
         </dl>
     </article>
 </section>

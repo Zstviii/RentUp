@@ -46,6 +46,9 @@ class RentalAnalyticsTests(TestCase):
         customer.profile.document_type = "Паспорт РФ"
         customer.profile.document_number = f"{index:04d} {index + 1:06d}"
         customer.profile.driving_license_number = f"{index:04d} {index + 1:06d}"
+        customer.profile.driving_license_valid_from = (
+            start.date() - timedelta(days=3650)
+        )
         customer.profile.driving_license_expires_on = end.date() + timedelta(days=365)
         customer.profile.save()
         tariff = Tariff.objects.create(
@@ -149,8 +152,10 @@ class RentalAnalyticsTests(TestCase):
         )
 
         report = rental_analytics(
-            date_from=rental_return.returned_at.date() + timedelta(days=1),
-            date_to=rental_return.returned_at.date() + timedelta(days=3),
+            date_from=timezone.localtime(rental_return.returned_at).date()
+            + timedelta(days=1),
+            date_to=timezone.localtime(rental_return.returned_at).date()
+            + timedelta(days=3),
         )
 
         self.assertEqual(report["completed_rentals"], 0)

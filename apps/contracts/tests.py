@@ -180,6 +180,9 @@ class RentalContractPersistenceTests(TestCase):
         self.customer.profile.document_type = "Паспорт РФ"
         self.customer.profile.document_number = "1234 567890"
         self.customer.profile.driving_license_number = "1234 567891"
+        self.customer.profile.driving_license_valid_from = (
+            timezone.localdate() - timedelta(days=3650)
+        )
         self.customer.profile.driving_license_expires_on = (
             self.end.date() + timedelta(days=1)
         )
@@ -217,9 +220,25 @@ class RentalContractPersistenceTests(TestCase):
 
     def test_license_must_cover_the_planned_rental_end(self):
         self.customer.profile.driving_license_expires_on = (
-            self.start.date() - timedelta(days=1)
+            timezone.localtime(self.start).date() - timedelta(days=1)
         )
         self.customer.profile.save(update_fields=("driving_license_expires_on",))
+
+        with self.assertRaises(ValidationError):
+            create_rental_contract(
+                customer_id=self.customer.pk,
+                vehicle_class="economy",
+                starts_at=self.start,
+                ends_at=self.end,
+            )
+
+        self.assertFalse(RentalContract.objects.exists())
+
+    def test_license_must_be_valid_when_rental_starts(self):
+        self.customer.profile.driving_license_valid_from = (
+            timezone.localtime(self.start).date() + timedelta(days=1)
+        )
+        self.customer.profile.save(update_fields=("driving_license_valid_from",))
 
         with self.assertRaises(ValidationError):
             create_rental_contract(
@@ -238,10 +257,10 @@ class RentalContractPersistenceTests(TestCase):
             starts_at=self.start,
             ends_at=self.end,
         )
-        self.customer.profile.driving_license_expires_on = (
-            self.start.date() - timedelta(days=1)
+        self.customer.profile.driving_license_valid_from = (
+            timezone.localtime(self.start).date() + timedelta(days=1)
         )
-        self.customer.profile.save(update_fields=("driving_license_expires_on",))
+        self.customer.profile.save(update_fields=("driving_license_valid_from",))
 
         with self.assertRaises(ValidationError):
             record_issue(
@@ -472,8 +491,8 @@ class RentalContractPersistenceTests(TestCase):
             "q": "Тестовый",
             "status": RentalContract.Status.CONFIRMED,
             "vehicle_class": "economy",
-            "starts_from": self.start.date().isoformat(),
-            "starts_to": self.start.date().isoformat(),
+            "starts_from": timezone.localtime(self.start).date().isoformat(),
+            "starts_to": timezone.localtime(self.start).date().isoformat(),
             "amount_min": "3600.00",
             "amount_max": "3700.00",
             "sort_by": "estimated_amount",

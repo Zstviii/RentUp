@@ -77,6 +77,7 @@ erDiagram
         varchar document_type
         varchar document_number
         varchar driving_license_number
+        date driving_license_valid_from
         date driving_license_expires_on
         timestamptz created_at
         timestamptz last_activity_at

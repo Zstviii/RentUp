@@ -123,6 +123,7 @@ class Command(BaseCommand):
             profile.document_type = "DEMO"
             profile.document_number = document_number
             profile.driving_license_number = f"DEMO-LIC-{index + 1:03d}"
+            profile.driving_license_valid_from = today - timedelta(days=3650)
             profile.driving_license_expires_on = license_expiry
             profile.save(
                 update_fields=(
@@ -132,6 +133,7 @@ class Command(BaseCommand):
                     "document_type",
                     "document_number",
                     "driving_license_number",
+                    "driving_license_valid_from",
                     "driving_license_expires_on",
                 )
             )

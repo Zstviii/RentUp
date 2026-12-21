@@ -37,7 +37,7 @@
         <div class="table-wrap">
             <table>
                 <thead>
-                    <tr><th>Клиент</th><th>Телефон</th><th>Электронная почта</th><th>Паспорт РФ</th><th>В/У действует до</th></tr>
+                    <tr><th>Клиент</th><th>Телефон</th><th>Электронная почта</th><th>Паспорт РФ</th><th>Период действия В/У</th></tr>
                 </thead>
                 <tbody>
                     {% for customer in customers %}
@@ -46,7 +46,7 @@
                             <td>{{ customer.profile.phone }}</td>
                             <td>{{ customer.email|default:"—" }}</td>
                             <td>{{ customer.profile.document_number }}</td>
-                            <td>{{ customer.profile.driving_license_expires_on|date:"d.m.Y" }}</td>
+                            <td>{{ customer.profile.driving_license_valid_from|date:"d.m.Y"|default:"—" }} — {{ customer.profile.driving_license_expires_on|date:"d.m.Y"|default:"—" }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

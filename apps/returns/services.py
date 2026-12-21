@@ -211,11 +211,14 @@ def record_issue(
                 "Выдать можно только автомобиль по подтверждённому договору."
             )
 
+        license_valid_from = timezone.localtime(contract.starts_at).date()
         license_valid_through = timezone.localtime(contract.ends_at).date()
-        license_expires_on = contract.customer.profile.driving_license_expires_on
-        if license_expires_on is None or license_expires_on < license_valid_through:
+        if not contract.customer.profile.driving_license_covers(
+            license_valid_from,
+            license_valid_through,
+        ):
             raise ValidationError(
-                "Водительское удостоверение должно действовать до окончания аренды."
+                "Водительское удостоверение должно действовать в течение всего срока аренды."
             )
 
         if RentalIssue.objects.filter(contract=contract).exists():

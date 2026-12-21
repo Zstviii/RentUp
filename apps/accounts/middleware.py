@@ -32,8 +32,11 @@ class CustomerVerificationMiddleware(MiddlewareMixin):
 
         if (
             profile.role == UserProfile.Role.CUSTOMER
-            and profile.verification_status
-            != UserProfile.VerificationStatus.APPROVED
+            and (
+                profile.verification_status
+                != UserProfile.VerificationStatus.APPROVED
+                or profile.driving_license_valid_from is None
+            )
             and not (
                 request.resolver_match.namespace == "accounts"
                 and request.resolver_match.url_name in {"verification", "logout"}

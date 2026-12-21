@@ -15,7 +15,8 @@ FIELD_LABELS = {
     "document_type": "Тип документа",
     "document_number": "Номер документа",
     "driving_license_number": "Номер водительского удостоверения",
-    "driving_license_expires_on": "Срок действия водительского удостоверения",
+    "driving_license_valid_from": "Дата выдачи В/У",
+    "driving_license_expires_on": "Дата окончания В/У",
     "username": "Логин",
     "role": "Роль",
     "is_active": "Статус учётной записи",
@@ -118,7 +119,10 @@ def _format_value(key, value):
                 parsed_datetime = timezone.localtime(parsed_datetime)
             return parsed_datetime.strftime("%d.%m.%Y %H:%M")
 
-    if key == "driving_license_expires_on" and isinstance(value, str):
+    if key in {
+        "driving_license_valid_from",
+        "driving_license_expires_on",
+    } and isinstance(value, str):
         parsed_date = parse_date(value)
         if parsed_date:
             return parsed_date.strftime("%d.%m.%Y")

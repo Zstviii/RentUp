@@ -37,6 +37,7 @@ def prepare_demo_data(first_start):
     profile.document_type = "DEMO"
     profile.document_number = "DEMO-SCENARIO-CLIENT"
     profile.driving_license_number = "DEMO-SCENARIO-LICENSE"
+    profile.driving_license_valid_from = first_start.date() - timedelta(days=3650)
     profile.driving_license_expires_on = first_start.date() + timedelta(days=365)
     profile.save(
         update_fields=(
@@ -46,6 +47,7 @@ def prepare_demo_data(first_start):
             "document_type",
             "document_number",
             "driving_license_number",
+            "driving_license_valid_from",
             "driving_license_expires_on",
         )
     )

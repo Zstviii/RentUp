@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.forms import CustomerFilterForm, RegistrationForm
 from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
 from apps.contracts.models import RentalContract
@@ -42,6 +43,7 @@ def make_customer_account(*, label, user=None, verification_status=None):
     profile.document_type = "Паспорт РФ"
     profile.document_number = f"{label:04d} {label:06d}"
     profile.driving_license_number = f"{label:04d} {label + 1:06d}"
+    profile.driving_license_valid_from = timezone.localdate() - timedelta(days=3650)
     profile.driving_license_expires_on = timezone.localdate() + timedelta(days=365)
     profile.save(
         update_fields=(
@@ -51,6 +53,7 @@ def make_customer_account(*, label, user=None, verification_status=None):
             "document_type",
             "document_number",
             "driving_license_number",
+            "driving_license_valid_from",
             "driving_license_expires_on",
         )
     )
@@ -64,6 +67,7 @@ class AccountAuthenticationTests(TestCase):
         self.assertContains(response, 'name="phone"')
         self.assertContains(response, 'value="+7"')
         self.assertContains(response, 'type="tel"')
+        self.assertContains(response, 'name="driving_license_valid_from"')
 
     def test_auth_pages_hide_client_and_contract_navigation(self):
         for page_name in ("login", "register"):
@@ -116,6 +120,9 @@ class AccountAuthenticationTests(TestCase):
                 "phone": "+7 (999) 123-45-67",
                 "document_number": "12 34 567890",
                 "driving_license_number": "98 76 543210",
+                "driving_license_valid_from": (
+                    timezone.localdate() - timedelta(days=3650)
+                ).isoformat(),
                 "driving_license_expires_on": (
                     timezone.localdate() + timedelta(days=365)
                 ).isoformat(),
@@ -135,12 +142,59 @@ class AccountAuthenticationTests(TestCase):
         self.assertEqual(user.profile.phone, "+79991234567")
         self.assertEqual(user.profile.document_type, "Паспорт РФ")
         self.assertEqual(user.profile.document_number, "1234 567890")
+        self.assertEqual(
+            user.profile.driving_license_valid_from,
+            timezone.localdate() - timedelta(days=3650),
+        )
         self.assertTrue(user.check_password(PASSWORD))
         self.assertNotEqual(user.password, PASSWORD)
         self.assertTrue(AuditEntry.objects.filter(action=AuditEntry.Action.USER_REGISTERED).exists())
         self.assertFalse(
             AuditEntry.objects.filter(action="client_created").exists()
         )
+
+    def test_registration_rejects_future_or_inconsistent_license_dates(self):
+        valid_from = timezone.localdate() + timedelta(days=1)
+        valid_data = {
+            "first_name": "Новый",
+            "last_name": "Клиент",
+            "email": "new@example.test",
+            "phone": "+7 (999) 123-45-67",
+            "document_number": "12 34 567890",
+            "driving_license_number": "98 76 543210",
+            "driving_license_valid_from": valid_from.isoformat(),
+            "driving_license_expires_on": (
+                valid_from + timedelta(days=365)
+            ).isoformat(),
+            "password1": PASSWORD,
+            "password2": PASSWORD,
+        }
+        for username, changes, error_field in (
+            (
+                "future-license",
+                {},
+                "driving_license_valid_from",
+            ),
+            (
+                "inconsistent-license",
+                {
+                    "driving_license_valid_from": (
+                        timezone.localdate() - timedelta(days=365)
+                    ).isoformat(),
+                    "driving_license_expires_on": (
+                        timezone.localdate() - timedelta(days=366)
+                    ).isoformat(),
+                },
+                "driving_license_expires_on",
+            ),
+        ):
+            with self.subTest(username=username):
+                form = RegistrationForm(
+                    data={**valid_data, **changes, "username": username}
+                )
+
+                self.assertFalse(form.is_valid())
+                self.assertIn(error_field, form.errors)
 
     def test_registration_rejects_case_insensitive_duplicate_login(self):
         User.objects.create_user(username="RentUpUser", password=PASSWORD)
@@ -155,6 +209,9 @@ class AccountAuthenticationTests(TestCase):
                 "phone": "+7 (999) 111-22-33",
                 "document_number": "11 11 111111",
                 "driving_license_number": "11 11 222222",
+                "driving_license_valid_from": (
+                    timezone.localdate() - timedelta(days=3650)
+                ).isoformat(),
                 "driving_license_expires_on": (
                     timezone.localdate() + timedelta(days=365)
                 ).isoformat(),
@@ -303,6 +360,9 @@ class CustomerVerificationTests(TestCase):
         self.profile.document_type = "Паспорт РФ"
         self.profile.document_number = "1234 567890"
         self.profile.driving_license_number = "9876 543210"
+        self.profile.driving_license_valid_from = (
+            timezone.localdate() - timedelta(days=3650)
+        )
         self.profile.driving_license_expires_on = (
             timezone.localdate() + timedelta(days=365)
         )
@@ -312,6 +372,7 @@ class CustomerVerificationTests(TestCase):
                 "document_type",
                 "document_number",
                 "driving_license_number",
+                "driving_license_valid_from",
                 "driving_license_expires_on",
                 "verification_status",
             )
@@ -348,6 +409,22 @@ class CustomerVerificationTests(TestCase):
             AuditEntry.objects.filter(action=AuditEntry.Action.USER_VERIFIED).exists()
         )
 
+    def test_manager_cannot_approve_without_license_start_date(self):
+        self.profile.driving_license_valid_from = None
+        self.profile.save(update_fields=("driving_license_valid_from",))
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse("accounts:approve_customer", args=[self.customer.pk])
+        )
+
+        self.profile.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.profile.verification_status,
+            UserProfile.VerificationStatus.PENDING,
+        )
+
     def test_manager_can_request_customer_corrections(self):
         self.client.force_login(self.manager)
 
@@ -373,6 +450,26 @@ class CustomerVerificationTests(TestCase):
             AuditEntry.objects.filter(
                 action=AuditEntry.Action.USER_CORRECTIONS_REQUESTED
             ).exists()
+        )
+
+    def test_manager_can_request_corrections_for_missing_license_start_date(self):
+        self.profile.driving_license_valid_from = None
+        self.profile.save(update_fields=("driving_license_valid_from",))
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse(
+                "accounts:request_customer_corrections",
+                args=[self.customer.pk],
+            ),
+            {"message": "Укажите дату начала действия В/У."},
+        )
+
+        self.profile.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.profile.verification_status,
+            UserProfile.VerificationStatus.CORRECTIONS_REQUESTED,
         )
 
     def test_employee_cannot_open_registration_verification_queue(self):
@@ -401,6 +498,9 @@ class CustomerVerificationTests(TestCase):
                 "phone": "+7 (999) 444-55-66",
                 "document_number": "22 22 222222",
                 "driving_license_number": "33 33 333333",
+                "driving_license_valid_from": (
+                    timezone.localdate() - timedelta(days=3650)
+                ).isoformat(),
                 "driving_license_expires_on": (
                     timezone.localdate() + timedelta(days=730)
                 ).isoformat(),
@@ -416,10 +516,55 @@ class CustomerVerificationTests(TestCase):
         self.assertEqual(self.profile.document_type, "Паспорт РФ")
         self.assertEqual(self.profile.document_number, "2222 222222")
         self.assertEqual(
+            self.profile.driving_license_valid_from,
+            timezone.localdate() - timedelta(days=3650),
+        )
+        self.assertEqual(
             self.profile.verification_status,
             UserProfile.VerificationStatus.PENDING,
         )
         self.assertEqual(self.profile.verification_message, "")
+
+    def test_approved_customer_missing_license_start_is_prompted_to_update(self):
+        self.profile.verification_status = UserProfile.VerificationStatus.APPROVED
+        self.profile.driving_license_valid_from = None
+        self.profile.save(
+            update_fields=("verification_status", "driving_license_valid_from")
+        )
+        self.client.force_login(self.customer)
+
+        protected_response = self.client.get(reverse("contracts:list"))
+        verification_response = self.client.get(reverse("accounts:verification"))
+        update_response = self.client.post(
+            reverse("accounts:verification"),
+            {
+                "first_name": "Тест",
+                "last_name": "Клиент",
+                "email": "verify@example.test",
+                "phone": "+79991112233",
+                "document_number": "1234 567890",
+                "driving_license_number": "9876 543210",
+                "driving_license_valid_from": (
+                    timezone.localdate() - timedelta(days=3650)
+                ).isoformat(),
+                "driving_license_expires_on": (
+                    timezone.localdate() + timedelta(days=365)
+                ).isoformat(),
+            },
+        )
+
+        self.profile.refresh_from_db()
+        self.assertRedirects(protected_response, reverse("accounts:verification"))
+        self.assertContains(verification_response, "Укажите дату выдачи В/У")
+        self.assertRedirects(update_response, reverse("accounts:verification"))
+        self.assertEqual(
+            self.profile.driving_license_valid_from,
+            timezone.localdate() - timedelta(days=3650),
+        )
+        self.assertEqual(
+            self.profile.verification_status,
+            UserProfile.VerificationStatus.PENDING,
+        )
 
     def test_customer_profile_updates_change_account_identity(self):
         self.profile.verification_status = UserProfile.VerificationStatus.APPROVED
@@ -524,8 +669,52 @@ class RoleAndDataAccessTests(TestCase):
         response = self.client.get(reverse("accounts:customer_export"))
 
         content = response.content.decode("utf-8-sig")
+        self.assertIn("Дата выдачи В/У", content)
+        self.assertIn(self.customer.profile.driving_license_valid_from.isoformat(), content)
         self.assertIn(self.customer.profile.document_number, content)
         self.assertNotIn(self.manager_customer.profile.document_number, content)
+
+    def test_valid_license_filter_requires_current_start_and_end_dates(self):
+        self.manager_customer.profile.driving_license_valid_from = (
+            timezone.localdate() + timedelta(days=1)
+        )
+        self.manager_customer.profile.save(
+            update_fields=("driving_license_valid_from",)
+        )
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("accounts:customers"),
+            {"license_status": CustomerFilterForm.LicenseStatus.VALID},
+        )
+
+        self.assertEqual(response.context["result_count"], 1)
+        self.assertContains(response, "Дата выдачи В/У")
+        self.assertContains(response, "Дата окончания В/У")
+
+    def test_license_date_filters_match_issue_and_expiration_dates(self):
+        issued_on = timezone.localdate() - timedelta(days=2000)
+        expires_on = timezone.localdate() + timedelta(days=200)
+        self.manager_customer.profile.driving_license_valid_from = issued_on
+        self.manager_customer.profile.driving_license_expires_on = expires_on
+        self.manager_customer.profile.save(
+            update_fields=(
+                "driving_license_valid_from",
+                "driving_license_expires_on",
+            )
+        )
+        self.client.force_login(self.manager)
+
+        response = self.client.get(
+            reverse("accounts:customers"),
+            {
+                "license_issued_on": issued_on.isoformat(),
+                "license_expires_on": expires_on.isoformat(),
+            },
+        )
+
+        self.assertEqual(response.context["result_count"], 1)
+        self.assertContains(response, self.manager_customer.get_full_name())
 
     def test_customer_profile_is_read_only_to_employee(self):
         self.client.force_login(self.employee)

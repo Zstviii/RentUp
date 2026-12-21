@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
@@ -45,6 +47,7 @@ class UserProfile(models.Model):
     document_type = models.CharField(max_length=50, blank=True)
     document_number = models.CharField(max_length=50, blank=True)
     driving_license_number = models.CharField(max_length=50, blank=True)
+    driving_license_valid_from = models.DateField(null=True, blank=True)
     driving_license_expires_on = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_activity_at = models.DateTimeField(null=True, blank=True)
@@ -61,3 +64,11 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"{self.user.username} — {self.get_role_display()}"
+
+    def driving_license_covers(self, starts_on: date, ends_on: date) -> bool:
+        return (
+            self.driving_license_valid_from is not None
+            and self.driving_license_valid_from <= starts_on
+            and self.driving_license_expires_on is not None
+            and self.driving_license_expires_on >= ends_on
+        )

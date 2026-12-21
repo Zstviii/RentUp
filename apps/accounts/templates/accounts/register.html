@@ -37,7 +37,7 @@
                 <legend>Данные клиента</legend>
                 <div class="auth-fields-grid">
                     {% for field in form %}
-                        {% if field.name == "first_name" or field.name == "last_name" or field.name == "phone" or field.name == "document_number" or field.name == "driving_license_number" or field.name == "driving_license_expires_on" %}
+                        {% if field.name == "first_name" or field.name == "last_name" or field.name == "phone" or field.name == "document_number" or field.name == "driving_license_number" or field.name == "driving_license_valid_from" or field.name == "driving_license_expires_on" %}
                             <div class="form-field{% if field.errors %} field-invalid{% endif %}">
                                 <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                                 {{ field }}

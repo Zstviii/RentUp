@@ -93,6 +93,9 @@ def register(request):
                 profile.driving_license_number = form.cleaned_data[
                     "driving_license_number"
                 ]
+                profile.driving_license_valid_from = form.cleaned_data[
+                    "driving_license_valid_from"
+                ]
                 profile.driving_license_expires_on = form.cleaned_data[
                     "driving_license_expires_on"
                 ]
@@ -107,6 +110,7 @@ def register(request):
                         "document_type",
                         "document_number",
                         "driving_license_number",
+                        "driving_license_valid_from",
                         "driving_license_expires_on",
                         "role",
                         "verification_status",
@@ -129,6 +133,9 @@ def register(request):
                         "document_type": profile.document_type,
                         "document_number": profile.document_number,
                         "driving_license_number": profile.driving_license_number,
+                        "driving_license_valid_from": (
+                            profile.driving_license_valid_from.isoformat()
+                        ),
                         "driving_license_expires_on": (
                             profile.driving_license_expires_on.isoformat()
                         ),
@@ -167,11 +174,22 @@ def customer_verification(request):
     profile = request.user.profile
     if profile.role != UserProfile.Role.CUSTOMER:
         raise PermissionDenied
-    if profile.verification_status == UserProfile.VerificationStatus.APPROVED:
+    needs_license_start_date = (
+        profile.verification_status == UserProfile.VerificationStatus.APPROVED
+        and profile.driving_license_valid_from is None
+    )
+    if (
+        profile.verification_status == UserProfile.VerificationStatus.APPROVED
+        and not needs_license_start_date
+    ):
         return redirect("home")
 
     form = None
-    if profile.verification_status == UserProfile.VerificationStatus.CORRECTIONS_REQUESTED:
+    if (
+        profile.verification_status
+        == UserProfile.VerificationStatus.CORRECTIONS_REQUESTED
+        or needs_license_start_date
+    ):
         initial = {
             "first_name": request.user.first_name,
             "last_name": request.user.last_name,
@@ -179,6 +197,7 @@ def customer_verification(request):
             "phone": profile.phone,
             "document_number": profile.document_number,
             "driving_license_number": profile.driving_license_number,
+            "driving_license_valid_from": profile.driving_license_valid_from,
             "driving_license_expires_on": profile.driving_license_expires_on,
         }
         form = CustomerDetailsForm(
@@ -197,6 +216,11 @@ def customer_verification(request):
                         "document_type": profile.document_type,
                         "document_number": profile.document_number,
                         "driving_license_number": profile.driving_license_number,
+                        "driving_license_valid_from": (
+                            profile.driving_license_valid_from.isoformat()
+                            if profile.driving_license_valid_from
+                            else ""
+                        ),
                         "driving_license_expires_on": (
                             profile.driving_license_expires_on.isoformat()
                             if profile.driving_license_expires_on
@@ -216,6 +240,9 @@ def customer_verification(request):
                     profile.driving_license_number = form.cleaned_data[
                         "driving_license_number"
                     ]
+                    profile.driving_license_valid_from = form.cleaned_data[
+                        "driving_license_valid_from"
+                    ]
                     profile.driving_license_expires_on = form.cleaned_data[
                         "driving_license_expires_on"
                     ]
@@ -229,6 +256,7 @@ def customer_verification(request):
                             "document_type",
                             "document_number",
                             "driving_license_number",
+                            "driving_license_valid_from",
                             "driving_license_expires_on",
                             "verification_status",
                             "verification_message",
@@ -250,6 +278,9 @@ def customer_verification(request):
                             "document_number": profile.document_number,
                             "driving_license_number": (
                                 profile.driving_license_number
+                            ),
+                            "driving_license_valid_from": (
+                                profile.driving_license_valid_from.isoformat()
                             ),
                             "driving_license_expires_on": (
                                 profile.driving_license_expires_on.isoformat()
@@ -274,7 +305,11 @@ def customer_verification(request):
     return render(
         request,
         "accounts/verification.html",
-        {"profile": profile, "form": form},
+        {
+            "profile": profile,
+            "form": form,
+            "needs_license_start_date": needs_license_start_date,
+        },
     )
 
 
@@ -315,6 +350,7 @@ def approve_customer(request, user_id):
             profile.phone
             and profile.document_number
             and profile.driving_license_number
+            and profile.driving_license_valid_from
             and profile.driving_license_expires_on
         ):
             messages.error(
@@ -367,18 +403,6 @@ def request_customer_corrections(request, user_id):
         if profile.verification_status == UserProfile.VerificationStatus.APPROVED:
             messages.error(request, "Подтверждённый аккаунт нельзя вернуть на проверку.")
             return redirect("accounts:verification_queue")
-        if not (
-            profile.phone
-            and profile.document_number
-            and profile.driving_license_number
-            and profile.driving_license_expires_on
-        ):
-            messages.error(
-                request,
-                "Нельзя запросить исправления: данные клиента не заполнены.",
-            )
-            return redirect("accounts:verification_queue")
-
         previous_status = profile.verification_status
         profile.verification_status = (
             UserProfile.VerificationStatus.CORRECTIONS_REQUESTED
@@ -514,6 +538,7 @@ def customer_export(request):
             customer.profile.phone,
             customer.profile.document_number,
             customer.profile.driving_license_number,
+            customer.profile.driving_license_valid_from,
             customer.profile.driving_license_expires_on,
         )
         for customer in response
@@ -529,7 +554,8 @@ def customer_export(request):
             "Телефон",
             "Паспорт РФ",
             "Серия и номер В/У",
-            "В/У действует до",
+            "Дата выдачи В/У",
+            "Дата окончания В/У",
         ),
         rows=rows,
     )
@@ -554,19 +580,20 @@ def customer_list_queryset(user, filters):
         )
     if filters.get("license_status") == CustomerFilterForm.LicenseStatus.VALID:
         customers = customers.filter(
-            profile__driving_license_expires_on__gte=timezone.localdate()
+            profile__driving_license_valid_from__lte=timezone.localdate(),
+            profile__driving_license_expires_on__gte=timezone.localdate(),
         )
     elif filters.get("license_status") == CustomerFilterForm.LicenseStatus.EXPIRED:
         customers = customers.filter(
             profile__driving_license_expires_on__lt=timezone.localdate()
         )
-    if filters.get("license_from"):
+    if filters.get("license_issued_on"):
         customers = customers.filter(
-            profile__driving_license_expires_on__gte=filters["license_from"]
+            profile__driving_license_valid_from=filters["license_issued_on"]
         )
-    if filters.get("license_to"):
+    if filters.get("license_expires_on"):
         customers = customers.filter(
-            profile__driving_license_expires_on__lte=filters["license_to"]
+            profile__driving_license_expires_on=filters["license_expires_on"]
         )
     sort_field = filters.get("sort_by") or "last_name"
     direction = "-" if filters.get("order") == "desc" else ""

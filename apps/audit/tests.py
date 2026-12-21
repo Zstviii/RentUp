@@ -38,6 +38,9 @@ class AuditJournalTests(TestCase):
         profile.document_type = "Паспорт РФ"
         profile.document_number = "1234 567890"
         profile.driving_license_number = "1234 567891"
+        profile.driving_license_valid_from = (
+            timezone.localdate() - timedelta(days=3650)
+        )
         profile.driving_license_expires_on = timezone.localdate() + timedelta(days=365)
         profile.save()
         self.client.force_login(user)
@@ -51,6 +54,9 @@ class AuditJournalTests(TestCase):
                 "phone": "+70000000078",
                 "document_number": "1234 567890",
                 "driving_license_number": "1234 567891",
+                "driving_license_valid_from": (
+                    timezone.localdate() - timedelta(days=3600)
+                ).isoformat(),
                 "driving_license_expires_on": (
                     timezone.localdate() + timedelta(days=730)
                 ).isoformat(),
@@ -64,6 +70,14 @@ class AuditJournalTests(TestCase):
         self.assertEqual(entry.new_values["last_name"], "Обновлённая")
         self.assertEqual(entry.previous_values["phone"], "+70000000077")
         self.assertEqual(entry.new_values["phone"], "+70000000078")
+        self.assertEqual(
+            entry.previous_values["driving_license_valid_from"],
+            (timezone.localdate() - timedelta(days=3650)).isoformat(),
+        )
+        self.assertEqual(
+            entry.new_values["driving_license_valid_from"],
+            (timezone.localdate() - timedelta(days=3600)).isoformat(),
+        )
 
     def test_activity_page_filters_saved_entries(self):
         AuditEntry.objects.create(
@@ -114,8 +128,16 @@ class AuditJournalTests(TestCase):
             action=AuditEntry.Action.PROFILE_UPDATED,
             object_type="user",
             object_label="Пользователь audit-customer",
-            previous_values={"last_name": "Журналова", "phone": "+70000000077"},
-            new_values={"last_name": "Обновлённая", "phone": "+70000000078"},
+            previous_values={
+                "last_name": "Журналова",
+                "phone": "+70000000077",
+                "driving_license_valid_from": "2016-01-02",
+            },
+            new_values={
+                "last_name": "Обновлённая",
+                "phone": "+70000000078",
+                "driving_license_valid_from": "2017-02-03",
+            },
         )
 
         response = self.client.get(
@@ -128,6 +150,9 @@ class AuditJournalTests(TestCase):
         self.assertContains(response, "Журналова")
         self.assertContains(response, "Обновлённая")
         self.assertContains(response, "Телефон")
+        self.assertContains(response, "Дата выдачи В/У")
+        self.assertContains(response, "02.01.2016")
+        self.assertContains(response, "03.02.2017")
         self.assertNotContains(response, "last_name")
         self.assertNotContains(response, "first_name")
 

@@ -28,11 +28,18 @@ class NotificationTests(TestCase):
             password=PASSWORD,
         )
         self.customer.profile.role = UserProfile.Role.CUSTOMER
+        self.customer.profile.driving_license_valid_from = (
+            timezone.localdate() - timedelta(days=3650)
+        )
         self.customer.profile.driving_license_expires_on = (
             timezone.localdate() + timedelta(days=365)
         )
         self.customer.profile.save(
-            update_fields=("role", "driving_license_expires_on")
+            update_fields=(
+                "role",
+                "driving_license_valid_from",
+                "driving_license_expires_on",
+            )
         )
         self.other_customer.profile.role = UserProfile.Role.CUSTOMER
         self.other_customer.profile.save(update_fields=("role",))
