@@ -55,6 +55,34 @@ class AccountAuthenticationTests(TestCase):
                     f'href="{reverse("contracts:list")}"',
                 )
 
+    def test_authenticated_navigation_highlights_contract_section_and_create_action(self):
+        user = make_user("navigation-user", UserProfile.Role.ADMINISTRATOR)
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("contracts:list"))
+        active_contract_link = (
+            rf'href="{reverse("contracts:list")}"\s+'
+            r'class="nav-current"\s+aria-current="page">Договоры</a>'
+        )
+        self.assertRegex(
+            response.content.decode(),
+            active_contract_link,
+        )
+        self.assertRegex(
+            response.content.decode(),
+            rf'class="nav-action"\s+href="{reverse("contracts:create")}"',
+        )
+
+        response = self.client.get(reverse("contracts:create"))
+        active_create_link = (
+            r'class="nav-action nav-current"\s+'
+            rf'href="{reverse("contracts:create")}"\s+aria-current="page"'
+        )
+        self.assertRegex(
+            response.content.decode(),
+            active_create_link,
+        )
+
     def test_registration_creates_customer_with_hashed_password(self):
         response = self.client.post(
             reverse("accounts:register"),

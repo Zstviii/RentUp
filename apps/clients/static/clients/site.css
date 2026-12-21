@@ -37,24 +37,46 @@ a:hover {
 }
 
 .site-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    min-height: 72px;
-    padding: 0 clamp(20px, 5vw, 72px);
     background: var(--surface);
     border-bottom: 1px solid var(--line);
 }
 
+.site-header-inner {
+    width: min(100%, 1440px);
+    margin: 0 auto;
+    padding: 10px clamp(20px, 5vw, 72px);
+}
+
+.header-top,
+.header-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.header-main {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+}
+
 .brand {
+    flex: 0 0 auto;
     color: var(--ink);
     font-size: 23px;
     font-weight: 700;
     letter-spacing: -1px;
 }
 
-.site-header nav,
+.primary-nav,
+.account-nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
 .action-links,
 .form-actions {
     display: flex;
@@ -63,10 +85,40 @@ a:hover {
     gap: 12px;
 }
 
+.account-nav {
+    justify-content: flex-end;
+}
+
 .site-header nav a {
-    padding: 8px 10px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 9px;
     color: var(--muted);
     font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.site-header nav a:not(.nav-current):hover,
+.site-header nav .nav-link:hover {
+    background: var(--green-soft);
+    color: var(--green-dark);
+    text-decoration: none;
+}
+
+.site-header nav a.nav-current {
+    background: var(--green);
+    color: white;
+    box-shadow: inset 0 -3px 0 rgb(255 255 255 / 72%);
+}
+
+.site-header nav [aria-current="page"]:focus-visible,
+.site-header nav .nav-link:focus-visible {
+    outline: 3px solid rgb(29 100 79 / 20%);
+    outline-offset: 2px;
 }
 
 .nav-form {
@@ -75,13 +127,50 @@ a:hover {
 }
 
 .site-header nav .nav-link {
-    padding: 8px 10px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 9px;
     border: 0;
     background: transparent;
     color: var(--muted);
     cursor: pointer;
     font: inherit;
     font-weight: 600;
+    font-size: 14px;
+}
+
+.site-header nav .nav-current .notification-count {
+    background: white;
+    color: var(--green);
+}
+
+.header-main .nav-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    margin-left: auto;
+    padding: 8px 14px;
+    border: 1px solid var(--green);
+    border-radius: 9px;
+    background: var(--green);
+    color: white;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.header-main .nav-action:hover {
+    border-color: var(--green-dark);
+    background: var(--green-dark);
+    color: white;
+    text-decoration: none;
+}
+
+.header-main .nav-action.nav-current {
+    border-color: var(--green-dark);
+    background: var(--green-dark);
+    box-shadow: inset 0 -3px 0 rgb(255 255 255 / 72%);
 }
 
 .notification-count {
@@ -151,12 +240,6 @@ a:hover {
 
 .account-stats .stat-card {
     min-width: 125px;
-}
-
-.site-header nav .nav-action {
-    border-radius: 9px;
-    background: var(--green);
-    color: white;
 }
 
 .page-shell {
@@ -804,21 +887,46 @@ tbody tr:last-child td {
 }
 
 @media (max-width: 720px) {
-    .site-header {
-        align-items: flex-start;
-        flex-direction: column;
-        padding-top: 14px;
-        padding-bottom: 14px;
+    .site-header-inner {
+        padding: 12px 14px;
     }
 
-    .site-header nav {
+    .header-top,
+    .header-main {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .account-nav,
+    .primary-nav {
         width: 100%;
-        gap: 4px;
+        justify-content: flex-start;
+    }
+
+    .account-nav {
+        padding-top: 6px;
+        border-top: 1px solid var(--line);
+    }
+
+    .header-main {
+        margin-top: 10px;
+        padding-top: 10px;
     }
 
     .site-header nav a {
-        padding: 7px;
+        padding: 7px 9px;
         font-size: 13px;
+    }
+
+    .site-header nav .nav-link,
+    .header-main .nav-action {
+        min-height: 38px;
+        font-size: 13px;
+    }
+
+    .header-main .nav-action {
+        margin-left: 0;
     }
 
     .page-shell {

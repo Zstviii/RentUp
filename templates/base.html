@@ -9,38 +9,73 @@
 </head>
 <body>
     <header class="site-header">
-        <a class="brand" href="{% url 'home' %}">RentUp</a>
-        <nav aria-label="Основная навигация">
+        <div class="site-header-inner">
             {% with current_namespace=request.resolver_match.namespace current_url=request.resolver_match.url_name %}
+                <div class="header-top">
+                    <a class="brand" href="{% url 'home' %}">RentUp</a>
+                    {% if request.user.is_authenticated %}
+                        <nav class="account-nav" aria-label="Профиль и уведомления">
+                            <a href="{% url 'accounts:profile' %}"
+                               class="{% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}nav-current{% endif %}"
+                               {% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}aria-current="page"{% endif %}>Профиль</a>
+                            {% if user_role == "administrator" %}
+                                <a href="{% url 'accounts:admin_users' %}"
+                                   class="{% if current_namespace == 'accounts' and current_url != 'profile' and current_url != 'password' and current_url != 'login' and current_url != 'register' and current_url != 'logout' %}nav-current{% endif %}"
+                                   {% if current_namespace == 'accounts' and current_url != 'profile' and current_url != 'password' and current_url != 'login' and current_url != 'register' and current_url != 'logout' %}aria-current="page"{% endif %}>Пользователи</a>
+                            {% endif %}
+                            <a href="{% url 'notifications:list' %}"
+                               class="{% if current_namespace == 'notifications' %}nav-current{% endif %}"
+                               {% if current_namespace == 'notifications' %}aria-current="page"{% endif %}>
+                                Уведомления{% if unread_notifications_count %}<span class="notification-count">{{ unread_notifications_count }}</span>{% endif %}
+                            </a>
+                            <form action="{% url 'accounts:logout' %}" method="post" class="nav-form">
+                                {% csrf_token %}
+                                <button type="submit" class="nav-link">Выйти</button>
+                            </form>
+                        </nav>
+                    {% else %}
+                        <nav class="account-nav" aria-label="Вход">
+                            <a href="{% url 'accounts:login' %}"
+                               class="{% if current_namespace == 'accounts' and current_url == 'login' %}nav-current{% endif %}"
+                               {% if current_namespace == 'accounts' and current_url == 'login' %}aria-current="page"{% endif %}>Войти</a>
+                            <a href="{% url 'accounts:register' %}"
+                               class="{% if current_namespace == 'accounts' and current_url == 'register' %}nav-current{% endif %}"
+                               {% if current_namespace == 'accounts' and current_url == 'register' %}aria-current="page"{% endif %}>Регистрация</a>
+                        </nav>
+                    {% endif %}
+                </div>
                 {% if current_namespace != "accounts" or current_url != "login" and current_url != "register" %}
-                    <a href="{% url 'clients:list' %}">Клиенты</a>
-                    <a href="{% url 'contracts:list' %}">Договоры</a>
+                    <div class="header-main">
+                        <nav class="primary-nav" aria-label="Основная навигация">
+                            <a href="{% url 'home' %}"
+                               class="{% if current_url == 'home' %}nav-current{% endif %}"
+                               {% if current_url == 'home' %}aria-current="page"{% endif %}>Главная</a>
+                            <a href="{% url 'clients:list' %}"
+                               class="{% if current_namespace == 'clients' %}nav-current{% endif %}"
+                               {% if current_namespace == 'clients' %}aria-current="page"{% endif %}>Клиенты</a>
+                            <a href="{% url 'contracts:list' %}"
+                               class="{% if current_namespace == 'contracts' and current_url != 'create' %}nav-current{% endif %}"
+                               {% if current_namespace == 'contracts' and current_url != 'create' %}aria-current="page"{% endif %}>Договоры</a>
+                            {% if user_role == "administrator" or user_role == "manager" %}
+                                <a href="{% url 'analytics:dashboard' %}"
+                                   class="{% if current_namespace == 'analytics' %}nav-current{% endif %}"
+                                   {% if current_namespace == 'analytics' %}aria-current="page"{% endif %}>Аналитика</a>
+                                <a href="{% url 'audit:list' %}"
+                                   class="{% if current_namespace == 'audit' %}nav-current{% endif %}"
+                                   {% if current_namespace == 'audit' %}aria-current="page"{% endif %}>Журнал</a>
+                            {% endif %}
+                        </nav>
+                        {% if request.user.is_authenticated %}
+                            {% if user_role == "administrator" or user_role == "manager" or user_role == "employee" %}
+                                <a class="nav-action{% if current_namespace == 'contracts' and current_url == 'create' %} nav-current{% endif %}"
+                                   href="{% url 'contracts:create' %}"
+                                   {% if current_namespace == 'contracts' and current_url == 'create' %}aria-current="page"{% endif %}>Новый договор</a>
+                            {% endif %}
+                        {% endif %}
+                    </div>
                 {% endif %}
             {% endwith %}
-            {% if user_role == "administrator" or user_role == "manager" %}
-                <a href="{% url 'analytics:dashboard' %}">Аналитика</a>
-                <a href="{% url 'audit:list' %}">Журнал</a>
-            {% endif %}
-            {% if user_role == "administrator" or user_role == "manager" or user_role == "employee" %}
-                <a class="nav-action" href="{% url 'contracts:create' %}">Новый договор</a>
-            {% endif %}
-            {% if request.user.is_authenticated %}
-                <a href="{% url 'accounts:profile' %}">Профиль</a>
-                {% if user_role == "administrator" %}
-                    <a href="{% url 'accounts:admin_users' %}">Пользователи</a>
-                {% endif %}
-                <a href="{% url 'notifications:list' %}">
-                    Уведомления{% if unread_notifications_count %}<span class="notification-count">{{ unread_notifications_count }}</span>{% endif %}
-                </a>
-                <form action="{% url 'accounts:logout' %}" method="post" class="nav-form">
-                    {% csrf_token %}
-                    <button type="submit" class="nav-link">Выйти</button>
-                </form>
-            {% else %}
-                <a href="{% url 'accounts:login' %}">Войти</a>
-                <a href="{% url 'accounts:register' %}">Регистрация</a>
-            {% endif %}
-        </nav>
+        </div>
     </header>
 
     <main class="page-shell">
