@@ -133,7 +133,7 @@ def run_scenarios():
     first_end = first_start + timedelta(hours=25)
     first_contract = create_rental_contract(
         customer_id=customer.pk,
-        vehicle_class="demo",
+        vehicle_id=vehicle.pk,
         starts_at=first_start,
         ends_at=first_end,
         deposit="5000.00",
@@ -187,7 +187,7 @@ def run_scenarios():
     second_end = second_start + timedelta(hours=24)
     second_contract = create_rental_contract(
         customer_id=customer.pk,
-        vehicle_class="demo",
+        vehicle_id=vehicle.pk,
         starts_at=second_start,
         ends_at=second_end,
     )
@@ -217,7 +217,7 @@ def run_scenarios():
     try:
         create_rental_contract(
             customer_id=customer.pk,
-            vehicle_class="demo",
+            vehicle_id=vehicle.pk,
             starts_at=second_end + timedelta(days=1),
             ends_at=second_end + timedelta(days=2),
         )

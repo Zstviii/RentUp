@@ -88,7 +88,7 @@ class RentalAnalyticsTests(TestCase):
         )
         contract = create_rental_contract(
             customer_id=customer.pk,
-            vehicle_class=vehicle_class,
+            vehicle_id=vehicle.pk,
             starts_at=start,
             ends_at=end,
             services=selections,

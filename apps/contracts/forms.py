@@ -2,14 +2,18 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
-from django.db.models import F
 
 from apps.accounts.models import UserProfile
 from apps.contracts.models import AdditionalService, RentalContract
+from apps.contracts.services import (
+    available_vehicle_classes,
+    ready_vehicles_for_class,
+)
 from apps.fleet.models import Vehicle
 from apps.fleet.presentation import vehicle_class_label
 
 User = get_user_model()
+DATETIME_LOCAL_INPUT_FORMATS = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"]
 
 
 class CustomerChoiceField(forms.ModelChoiceField):
@@ -19,15 +23,19 @@ class CustomerChoiceField(forms.ModelChoiceField):
         return f"{name} · {phone}" if phone else name
 
 
+class VehicleChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, vehicle):
+        return f"{vehicle} — {vehicle_class_label(vehicle.vehicle_class)}"
+
+
 class RentalContractForm(forms.Form):
     customer = CustomerChoiceField(
         queryset=User.objects.none(),
         label="Клиент",
     )
-    vehicle_class = forms.ChoiceField(label="Класс автомобиля", choices=())
     starts_at = forms.DateTimeField(
         label="Начало аренды",
-        input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"],
+        input_formats=DATETIME_LOCAL_INPUT_FORMATS,
         widget=forms.DateTimeInput(
             format="%Y-%m-%dT%H:%M",
             attrs={"type": "datetime-local"},
@@ -35,12 +43,17 @@ class RentalContractForm(forms.Form):
     )
     ends_at = forms.DateTimeField(
         label="Окончание аренды",
-        input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"],
+        input_formats=DATETIME_LOCAL_INPUT_FORMATS,
         widget=forms.DateTimeInput(
             format="%Y-%m-%dT%H:%M",
             attrs={"type": "datetime-local"},
         ),
     )
+    vehicle_class = forms.ChoiceField(
+        label="Класс автомобиля",
+        choices=(),
+    )
+    vehicle = VehicleChoiceField(queryset=Vehicle.objects.none(), label="Автомобиль")
     deposit = forms.DecimalField(
         label="Залог",
         min_value=Decimal("0.00"),
@@ -76,21 +89,54 @@ class RentalContractForm(forms.Form):
         self.fields["services"].queryset = AdditionalService.objects.filter(
             is_active=True
         ).order_by("name")
-        vehicle_classes = (
-            Vehicle.objects.filter(
-                status=Vehicle.Status.READY,
-                tariff__is_active=True,
-                tariff__vehicle_class=F("vehicle_class"),
-            )
-            .order_by("vehicle_class")
-            .values_list("vehicle_class", flat=True)
-            .distinct()
-        )
+        classes = tuple(available_vehicle_classes())
         self.fields["vehicle_class"].choices = [
-            ("", "Выберите класс"),
+            ("", "Сначала выберите класс автомобиля"),
             *(
                 (vehicle_class, vehicle_class_label(vehicle_class))
-                for vehicle_class in vehicle_classes
+                for vehicle_class in classes
+            ),
+        ]
+        selected_class = (
+            self.data.get("vehicle_class")
+            if self.is_bound
+            else self.initial.get("vehicle_class")
+        )
+        if selected_class in classes:
+            self.fields["vehicle"].queryset = ready_vehicles_for_class(
+                vehicle_class=selected_class
+            )
+        else:
+            self.fields["vehicle"].widget.attrs["disabled"] = True
+
+    def clean(self):
+        cleaned_data = super().clean()
+        starts_at = cleaned_data.get("starts_at")
+        ends_at = cleaned_data.get("ends_at")
+        if starts_at and ends_at and ends_at <= starts_at:
+            self.add_error("ends_at", "Окончание аренды должно быть позже её начала.")
+        return cleaned_data
+
+
+class VehicleAvailabilityForm(forms.Form):
+    vehicle_class = forms.ChoiceField(choices=())
+    starts_at = forms.DateTimeField(
+        input_formats=DATETIME_LOCAL_INPUT_FORMATS,
+        required=False,
+    )
+    ends_at = forms.DateTimeField(
+        input_formats=DATETIME_LOCAL_INPUT_FORMATS,
+        required=False,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        classes = tuple(available_vehicle_classes())
+        self.fields["vehicle_class"].choices = [
+            ("", "Сначала выберите класс автомобиля"),
+            *(
+                (vehicle_class, vehicle_class_label(vehicle_class))
+                for vehicle_class in classes
             ),
         ]
 
@@ -98,7 +144,9 @@ class RentalContractForm(forms.Form):
         cleaned_data = super().clean()
         starts_at = cleaned_data.get("starts_at")
         ends_at = cleaned_data.get("ends_at")
-        if starts_at and ends_at and ends_at <= starts_at:
+        if bool(starts_at) != bool(ends_at):
+            self.add_error("ends_at", "Укажите обе даты аренды.")
+        elif starts_at and ends_at and ends_at <= starts_at:
             self.add_error("ends_at", "Окончание аренды должно быть позже её начала.")
         return cleaned_data
 

@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, F, OuterRef
 from django.utils import timezone
 
 from apps.accounts.models import UserProfile
@@ -45,7 +45,7 @@ def _decimal_value(value, *, field_name):
 def _validate_request(
     *,
     customer_id,
-    vehicle_class,
+    vehicle_id,
     starts_at,
     ends_at,
     deposit,
@@ -54,8 +54,8 @@ def _validate_request(
     if type(customer_id) is not int or customer_id <= 0:
         raise ValidationError("Укажите корректный аккаунт клиента.")
 
-    if not isinstance(vehicle_class, str) or not vehicle_class.strip():
-        raise ValidationError("Укажите класс автомобиля.")
+    if type(vehicle_id) is not int or vehicle_id <= 0:
+        raise ValidationError("Укажите корректный автомобиль.")
 
     if not isinstance(starts_at, datetime) or not timezone.is_aware(starts_at):
         raise ValidationError(
@@ -73,7 +73,7 @@ def _validate_request(
     deposit = _decimal_value(deposit, field_name="Залог")
     discount_amount = _decimal_value(discount_amount, field_name="Скидка")
 
-    return vehicle_class.strip(), deposit, discount_amount
+    return vehicle_id, deposit, discount_amount
 
 
 def _normalize_service_selections(selections):
@@ -124,7 +124,33 @@ def _has_blocking_overlap(*, vehicle_id, starts_at, ends_at):
     ).exists()
 
 
-def _available_vehicle_ids(*, vehicle_class, starts_at, ends_at):
+def _ready_vehicle_queryset():
+    return Vehicle.objects.filter(
+        status=Vehicle.Status.READY,
+        tariff__is_active=True,
+        tariff__vehicle_class=F("vehicle_class"),
+    )
+
+
+def available_vehicle_classes():
+    return (
+        _ready_vehicle_queryset()
+        .order_by("vehicle_class")
+        .values_list("vehicle_class", flat=True)
+        .distinct()
+    )
+
+
+def ready_vehicles_for_class(*, vehicle_class):
+    return (
+        _ready_vehicle_queryset()
+        .filter(vehicle_class=vehicle_class)
+        .select_related("tariff")
+        .order_by("registration_number")
+    )
+
+
+def _available_vehicle_queryset(*, starts_at, ends_at, vehicle_class=None):
     blocking_contracts = RentalContract.objects.filter(
         vehicle_id=OuterRef("pk"),
         status__in=(
@@ -135,18 +161,24 @@ def _available_vehicle_ids(*, vehicle_class, starts_at, ends_at):
         ends_at__gt=starts_at,
     )
 
+    vehicles = _ready_vehicle_queryset()
+    if vehicle_class is not None:
+        vehicles = vehicles.filter(vehicle_class=vehicle_class)
+
     return (
-        Vehicle.objects.filter(
-            status=Vehicle.Status.READY,
-            vehicle_class=vehicle_class,
-            tariff__vehicle_class=vehicle_class,
-            tariff__is_active=True,
-        )
+        vehicles
         .annotate(has_blocking_contract=Exists(blocking_contracts))
         .filter(has_blocking_contract=False)
         .order_by("registration_number")
-        .values_list("pk", flat=True)
     )
+
+
+def available_vehicles_for_period(*, starts_at, ends_at, vehicle_class=None):
+    return _available_vehicle_queryset(
+        starts_at=starts_at,
+        ends_at=ends_at,
+        vehicle_class=vehicle_class,
+    ).select_related("tariff")
 
 
 def _service_total(*, service, quantity, service_days):
@@ -162,7 +194,7 @@ def _service_total(*, service, quantity, service_days):
 def create_rental_contract(
     *,
     customer_id,
-    vehicle_class,
+    vehicle_id,
     starts_at,
     ends_at,
     deposit=Decimal("0.00"),
@@ -170,9 +202,9 @@ def create_rental_contract(
     services=(),
     actor=None,
 ):
-    vehicle_class, deposit, discount_amount = _validate_request(
+    vehicle_id, deposit, discount_amount = _validate_request(
         customer_id=customer_id,
-        vehicle_class=vehicle_class,
+        vehicle_id=vehicle_id,
         starts_at=starts_at,
         ends_at=ends_at,
         deposit=deposit,
@@ -204,16 +236,15 @@ def create_rental_contract(
         )
 
     candidate_ids = list(
-        _available_vehicle_ids(
-            vehicle_class=vehicle_class,
+        _available_vehicle_queryset(
             starts_at=starts_at,
             ends_at=ends_at,
-        )
+        ).filter(pk=vehicle_id).values_list("pk", flat=True)
     )
 
     if not candidate_ids:
         raise ValidationError(
-            "Нет свободного автомобиля подходящего класса на этот период."
+            "Выбранный автомобиль занят или не готов к аренде на этот период."
         )
 
     service_ids = [selection.service_id for selection in service_selections]
@@ -260,16 +291,14 @@ def create_rental_contract(
                     "Одна из дополнительных услуг отсутствует или неактивна."
                 )
 
-            for vehicle_id in candidate_ids:
+            for candidate_id in candidate_ids:
                 vehicle = (
                     Vehicle.objects.select_for_update()
                     .select_related("tariff")
-                    .filter(pk=vehicle_id)
+                    .filter(pk=candidate_id)
                     .first()
                 )
                 if vehicle is None or not vehicle.is_ready_for_new_contract():
-                    continue
-                if vehicle.vehicle_class != vehicle_class:
                     continue
                 if _has_blocking_overlap(
                     vehicle_id=vehicle.pk,
@@ -360,7 +389,7 @@ def create_rental_contract(
                 return contract
 
             raise ValidationError(
-                "Автомобили этого класса стали недоступны на выбранный период."
+                "Выбранный автомобиль стал недоступен на этот период. Выберите другой."
             )
     except IntegrityError as error:
         cause = error.__cause__

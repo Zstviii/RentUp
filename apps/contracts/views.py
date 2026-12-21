@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_GET
@@ -15,10 +15,19 @@ from apps.accounts.permissions import (
 )
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_failure
-from apps.contracts.forms import ContractFilterForm, RentalContractForm
+from apps.contracts.forms import (
+    ContractFilterForm,
+    RentalContractForm,
+    VehicleAvailabilityForm,
+)
 from apps.contracts.models import RentalContract
 from apps.contracts.queries import filter_contracts
-from apps.contracts.services import ServiceSelection, create_rental_contract
+from apps.contracts.services import (
+    ServiceSelection,
+    available_vehicles_for_period,
+    create_rental_contract,
+    ready_vehicles_for_class,
+)
 from apps.fleet.models import Vehicle
 from apps.fleet.presentation import vehicle_class_label
 from apps.returns.forms import RentalIssueForm, RentalReturnForm
@@ -167,7 +176,7 @@ def contract_create(request):
         try:
             contract = create_rental_contract(
                 customer_id=data["customer"].pk,
-                vehicle_class=data["vehicle_class"],
+                vehicle_id=data["vehicle"].pk,
                 starts_at=_aware_datetime(data["starts_at"]),
                 ends_at=_aware_datetime(data["ends_at"]),
                 deposit=data["deposit"],
@@ -207,8 +216,48 @@ def contract_create(request):
         {
             "form": form,
             "has_customers": form.fields["customer"].queryset.exists(),
-            "has_vehicle_classes": len(form.fields["vehicle_class"].choices) > 1,
+            "has_vehicles": bool(form.fields["vehicle_class"].choices[1:]),
         },
+    )
+
+
+@require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def vehicle_availability(request):
+    form = VehicleAvailabilityForm(request.GET)
+    if not form.is_valid():
+        return JsonResponse(
+            {"error": "Проверьте даты начала и окончания аренды."},
+            status=400,
+        )
+
+    vehicle_class = form.cleaned_data["vehicle_class"]
+    starts_at = form.cleaned_data["starts_at"]
+    ends_at = form.cleaned_data["ends_at"]
+    if starts_at and ends_at:
+        vehicles = available_vehicles_for_period(
+            starts_at=_aware_datetime(starts_at),
+            ends_at=_aware_datetime(ends_at),
+            vehicle_class=vehicle_class,
+        )
+    else:
+        vehicles = ready_vehicles_for_class(vehicle_class=vehicle_class)
+    return JsonResponse(
+        {
+            "vehicles": [
+                {
+                    "id": vehicle.pk,
+                    "label": (
+                        f"{vehicle} — {vehicle_class_label(vehicle.vehicle_class)}"
+                    ),
+                }
+                for vehicle in vehicles
+            ]
+        }
     )
 
 

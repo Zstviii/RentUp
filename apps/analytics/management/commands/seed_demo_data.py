@@ -2,7 +2,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -11,7 +11,10 @@ from apps.audit.models import AuditEntry
 from apps.audit.services import record_action
 from apps.contracts.models import AdditionalService, ContractService, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
-from apps.contracts.services import create_rental_contract
+from apps.contracts.services import (
+    available_vehicles_for_period,
+    create_rental_contract,
+)
 from apps.fleet.models import Tariff, Vehicle
 from apps.returns.services import record_issue, record_return
 
@@ -281,11 +284,22 @@ class Command(BaseCommand):
             starts_at = timezone.make_aware(
                 datetime.combine(today + timedelta(days=2 + index * 2), time(10, 0))
             )
+            ends_at = starts_at + timedelta(hours=24)
+            vehicle = available_vehicles_for_period(
+                starts_at=starts_at,
+                ends_at=ends_at,
+            ).filter(
+                vehicle_class=vehicle_classes[index % len(vehicle_classes)]
+            ).first()
+            if vehicle is None:
+                raise CommandError(
+                    "Нет свободного демонстрационного автомобиля для договора."
+                )
             create_rental_contract(
                 customer_id=customer.pk,
-                vehicle_class=vehicle_classes[index % len(vehicle_classes)],
+                vehicle_id=vehicle.pk,
                 starts_at=starts_at,
-                ends_at=starts_at + timedelta(hours=24),
+                ends_at=ends_at,
                 deposit=Decimal("5000.00"),
             )
             created_count += 1

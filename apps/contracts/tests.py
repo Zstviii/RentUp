@@ -219,6 +219,18 @@ class RentalContractPersistenceTests(TestCase):
             price=Decimal("100.00"),
         )
 
+    def _create_vehicle(self, *, registration_number, vin):
+        return Vehicle.objects.create(
+            registration_number=registration_number,
+            vin=vin,
+            make="Тест",
+            model="Автомобиль",
+            vehicle_class="economy",
+            tariff=self.tariff,
+            mileage=1000,
+            fuel_level=Decimal("80.00"),
+        )
+
     def test_license_must_cover_the_planned_rental_end(self):
         self.customer.profile.driving_license_expires_on = (
             timezone.localtime(self.start).date() - timedelta(days=1)
@@ -228,20 +240,125 @@ class RentalContractPersistenceTests(TestCase):
         with self.assertRaises(ValidationError):
             create_rental_contract(
                 customer_id=self.customer.pk,
-                vehicle_class="economy",
+                vehicle_id=self.vehicle.pk,
                 starts_at=self.start,
                 ends_at=self.end,
             )
 
         self.assertFalse(RentalContract.objects.exists())
 
-    def test_vehicle_class_choices_use_russian_labels(self):
-        rental_form = RentalContractForm()
+    def test_vehicle_choices_include_registration_and_russian_class_labels(self):
+        rental_form = RentalContractForm(data={"vehicle_class": "economy"})
         filter_form = ContractFilterForm()
 
-        self.assertIn(("economy", "Эконом"), rental_form.fields["vehicle_class"].choices)
+        self.assertIn(self.vehicle, rental_form.fields["vehicle"].queryset)
+        self.assertIn(
+            ("economy", "Эконом"),
+            rental_form.fields["vehicle_class"].choices,
+        )
+        self.assertEqual(
+            rental_form.fields["vehicle"].label_from_instance(self.vehicle),
+            "Тест Автомобиль (Т001ТТ43) — Эконом",
+        )
         self.assertIn(("economy", "Эконом"), filter_form.fields["vehicle_class"].choices)
         self.assertEqual(str(self.tariff), "Тестовый эконом — Эконом")
+
+    def test_vehicle_class_filters_vehicle_choices_and_availability(self):
+        suv_tariff = Tariff.objects.create(
+            name="Тестовый внедорожник",
+            vehicle_class="suv",
+            daily_rate=Decimal("5000.00"),
+            hourly_rate=Decimal("250.00"),
+            late_fee_per_hour=Decimal("400.00"),
+            fuel_fee_per_percent=Decimal("60.00"),
+        )
+        suv = Vehicle.objects.create(
+            registration_number="Т003ТТ43",
+            vin="TEST0000000000003",
+            make="Тест",
+            model="Внедорожник",
+            vehicle_class="suv",
+            tariff=suv_tariff,
+            mileage=1000,
+            fuel_level=Decimal("80.00"),
+        )
+        rental_form = RentalContractForm(data={"vehicle_class": "suv"})
+
+        self.assertNotIn(self.vehicle, rental_form.fields["vehicle"].queryset)
+        self.assertIn(suv, rental_form.fields["vehicle"].queryset)
+
+        response = self.client.get(
+            reverse("contracts:available_vehicles"),
+            {"vehicle_class": "suv"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [vehicle["id"] for vehicle in response.json()["vehicles"]],
+            [suv.pk],
+        )
+
+        mismatch_response = self.client.post(
+            reverse("contracts:create"),
+            {
+                "customer": self.customer.pk,
+                "vehicle_class": "economy",
+                "vehicle": suv.pk,
+                "starts_at": self.start.strftime("%Y-%m-%dT%H:%M"),
+                "ends_at": self.end.strftime("%Y-%m-%dT%H:%M"),
+                "deposit": "0.00",
+                "discount_amount": "0.00",
+                "services": [],
+            },
+        )
+
+        self.assertEqual(mismatch_response.status_code, 200)
+        self.assertIn("vehicle", mismatch_response.context["form"].errors)
+        self.assertFalse(RentalContract.objects.exists())
+
+    def test_availability_api_excludes_booked_vehicle_and_contract_keeps_choice(self):
+        other_vehicle = self._create_vehicle(
+            registration_number="Т002ТТ43",
+            vin="TEST0000000000002",
+        )
+        create_rental_contract(
+            customer_id=self.customer.pk,
+            vehicle_id=self.vehicle.pk,
+            starts_at=self.start,
+            ends_at=self.end,
+        )
+        response = self.client.get(
+            reverse("contracts:available_vehicles"),
+            {
+                "vehicle_class": "economy",
+                "starts_at": timezone.localtime(self.start).strftime("%Y-%m-%dT%H:%M"),
+                "ends_at": timezone.localtime(self.end).strftime("%Y-%m-%dT%H:%M"),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        vehicles = response.json()["vehicles"]
+        self.assertEqual([vehicle["id"] for vehicle in vehicles], [other_vehicle.pk])
+        self.assertIn("Т002ТТ43", vehicles[0]["label"])
+
+        with self.assertRaisesRegex(ValidationError, "занят"):
+            create_rental_contract(
+                customer_id=self.customer.pk,
+                vehicle_id=self.vehicle.pk,
+                starts_at=self.start,
+                ends_at=self.end,
+            )
+        self.assertEqual(RentalContract.objects.count(), 1)
+
+        invalid_period = self.client.get(
+            reverse("contracts:available_vehicles"),
+            {
+                "vehicle_class": "economy",
+                "starts_at": timezone.localtime(self.end).strftime("%Y-%m-%dT%H:%M"),
+                "ends_at": timezone.localtime(self.start).strftime("%Y-%m-%dT%H:%M"),
+            },
+        )
+        self.assertEqual(invalid_period.status_code, 400)
 
     def test_license_must_be_valid_when_rental_starts(self):
         self.customer.profile.driving_license_valid_from = (
@@ -252,7 +369,7 @@ class RentalContractPersistenceTests(TestCase):
         with self.assertRaises(ValidationError):
             create_rental_contract(
                 customer_id=self.customer.pk,
-                vehicle_class="economy",
+                vehicle_id=self.vehicle.pk,
                 starts_at=self.start,
                 ends_at=self.end,
             )
@@ -262,7 +379,7 @@ class RentalContractPersistenceTests(TestCase):
     def test_issue_rechecks_license_after_contract_confirmation(self):
         contract = create_rental_contract(
             customer_id=self.customer.pk,
-            vehicle_class="economy",
+            vehicle_id=self.vehicle.pk,
             starts_at=self.start,
             ends_at=self.end,
         )
@@ -286,7 +403,7 @@ class RentalContractPersistenceTests(TestCase):
     def test_return_at_issue_time_is_rejected_without_partial_writes(self):
         contract = create_rental_contract(
             customer_id=self.customer.pk,
-            vehicle_class="economy",
+            vehicle_id=self.vehicle.pk,
             starts_at=self.start,
             ends_at=self.end,
         )
@@ -313,7 +430,7 @@ class RentalContractPersistenceTests(TestCase):
     def test_return_with_lower_mileage_is_rejected_without_partial_writes(self):
         contract = create_rental_contract(
             customer_id=self.customer.pk,
-            vehicle_class="economy",
+            vehicle_id=self.vehicle.pk,
             starts_at=self.start,
             ends_at=self.end,
         )
@@ -340,7 +457,7 @@ class RentalContractPersistenceTests(TestCase):
     def test_services_and_return_charges_are_persisted(self):
         contract = create_rental_contract(
             customer_id=self.customer.pk,
-            vehicle_class="economy",
+            vehicle_id=self.vehicle.pk,
             starts_at=self.start,
             ends_at=self.end,
             services=[
@@ -407,11 +524,15 @@ class RentalContractPersistenceTests(TestCase):
         )
 
     def test_rental_scenario_uses_customer_account_through_contract_screens(self):
+        selected_vehicle = self._create_vehicle(
+            registration_number="Т002ТТ43",
+            vin="TEST0000000000002",
+        )
         contract_response = self.client.post(
             reverse("contracts:create"),
             {
                 "customer": self.customer.pk,
-                "vehicle_class": "economy",
+                "vehicle": selected_vehicle.pk,
                 "starts_at": self.start.strftime("%Y-%m-%dT%H:%M"),
                 "ends_at": self.end.strftime("%Y-%m-%dT%H:%M"),
                 "deposit": "500.00",
@@ -424,6 +545,7 @@ class RentalContractPersistenceTests(TestCase):
         )
         self.assertEqual(contract_response.status_code, 302)
         contract = RentalContract.objects.get(customer=self.customer)
+        self.assertEqual(contract.vehicle_id, selected_vehicle.pk)
 
         issue_response = self.client.post(
             reverse("contracts:detail", args=[contract.pk]),
@@ -470,7 +592,7 @@ class RentalContractPersistenceTests(TestCase):
             reverse("contracts:create"),
             {
                 "customer": self.customer.pk,
-                "vehicle_class": "economy",
+                "vehicle": self.vehicle.pk,
                 "starts_at": self.start.strftime("%Y-%m-%dT%H:%M"),
                 "ends_at": self.end.strftime("%Y-%m-%dT%H:%M"),
                 "deposit": "0.00",
@@ -492,7 +614,7 @@ class RentalContractPersistenceTests(TestCase):
     def test_contract_filters_and_csv_export_share_the_same_result_set(self):
         create_rental_contract(
             customer_id=self.customer.pk,
-            vehicle_class="economy",
+            vehicle_id=self.vehicle.pk,
             starts_at=self.start,
             ends_at=self.end,
         )

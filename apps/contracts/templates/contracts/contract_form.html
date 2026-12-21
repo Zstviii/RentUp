@@ -15,12 +15,12 @@
     {% if not has_customers %}
         <div class="notice notice-warning">Нет доступных клиентов. Клиенту нужно зарегистрироваться и пройти проверку данных, после этого аккаунт появится здесь.</div>
     {% endif %}
-    {% if not has_vehicle_classes %}
+    {% if not has_vehicles %}
         <div class="notice notice-warning">Нет автомобилей с активным тарифом и статусом «Готов к аренде».</div>
     {% endif %}
 
     {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
-    <form class="panel form-panel" method="post" novalidate>
+    <form class="panel form-panel" method="post" novalidate data-availability-url="{% url 'contracts:available_vehicles' %}">
         {% csrf_token %}
         <div class="form-grid">
             {% for field in form %}
@@ -28,6 +28,9 @@
                     <div class="form-field{% if field.errors %} field-invalid{% endif %}">
                         <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                         {{ field }}
+                        {% if field.name == "vehicle" %}
+                            <small id="vehicle-availability-message" role="status" aria-live="polite">Укажите даты аренды, чтобы отфильтровать свободные автомобили.</small>
+                        {% endif %}
                         {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
                     </div>
                 {% endif %}
@@ -49,9 +52,146 @@
         </fieldset>
 
         <div class="form-actions">
-            <button class="button button-primary" type="submit"{% if not has_customers or not has_vehicle_classes %} disabled{% endif %}>Создать договор</button>
+            <button id="contract-submit" class="button button-primary" type="submit"{% if not has_customers or not has_vehicles %} disabled{% endif %}>Создать договор</button>
             <a class="button button-quiet" href="{% url 'contracts:list' %}">Отмена</a>
         </div>
     </form>
 </section>
+
+<script>
+    (() => {
+        const form = document.querySelector("form[data-availability-url]");
+        const vehicleClass = document.querySelector("#id_vehicle_class");
+        const vehicleSelect = document.querySelector("#id_vehicle");
+        const startsAt = document.querySelector("#id_starts_at");
+        const endsAt = document.querySelector("#id_ends_at");
+        const availabilityMessage = document.querySelector(
+            "#vehicle-availability-message",
+        );
+        const submitButton = document.querySelector("#contract-submit");
+        if (
+            !form ||
+            !vehicleClass ||
+            !vehicleSelect ||
+            !startsAt ||
+            !endsAt ||
+            !availabilityMessage ||
+            !submitButton
+        ) {
+            return;
+        }
+
+        const canSubmitWithoutAvailabilityCheck = !submitButton.disabled;
+        let latestRequest = 0;
+
+        const clearVehicles = (placeholder) => {
+            vehicleSelect.replaceChildren(new Option(placeholder, ""));
+            vehicleSelect.disabled = true;
+            submitButton.disabled = true;
+        };
+
+        const updateAvailableVehicles = async () => {
+            const requestId = ++latestRequest;
+            const selectedValue = vehicleSelect.value;
+
+            if (!vehicleClass.value) {
+                clearVehicles("Сначала выберите класс автомобиля");
+                availabilityMessage.textContent =
+                    "Выберите класс автомобиля, чтобы увидеть доступные машины.";
+                return;
+            }
+            if (startsAt.value && endsAt.value && endsAt.value <= startsAt.value) {
+                clearVehicles("Проверьте даты аренды");
+                availabilityMessage.textContent =
+                    "Окончание аренды должно быть позже начала.";
+                return;
+            }
+
+            vehicleSelect.replaceChildren(new Option("Загружаем автомобили…", ""));
+            vehicleSelect.disabled = true;
+            submitButton.disabled = true;
+            availabilityMessage.textContent = "Проверяем доступность автомобилей…";
+
+            const parameters = new URLSearchParams({
+                vehicle_class: vehicleClass.value,
+            });
+            if (startsAt.value && endsAt.value) {
+                parameters.set("starts_at", startsAt.value);
+                parameters.set("ends_at", endsAt.value);
+            }
+
+            try {
+                const response = await fetch(
+                    `${form.dataset.availabilityUrl}?${parameters}`,
+                    { headers: { Accept: "application/json" } },
+                );
+                const result = await response.json();
+                if (!response.ok) {
+                    if (requestId === latestRequest) {
+                        clearVehicles("Не удалось загрузить автомобили");
+                        availabilityMessage.textContent =
+                            result.error || "Не удалось проверить доступность.";
+                    }
+                    return;
+                }
+                if (requestId !== latestRequest) {
+                    return;
+                }
+
+                const vehicles = Array.isArray(result.vehicles)
+                    ? result.vehicles
+                    : [];
+                vehicleSelect.replaceChildren(
+                    new Option(
+                        vehicles.length
+                            ? "Выберите автомобиль"
+                            : "На эти даты свободных автомобилей нет",
+                        "",
+                    ),
+                );
+                vehicles.forEach((vehicle) => {
+                    vehicleSelect.add(
+                        new Option(vehicle.label, String(vehicle.id)),
+                    );
+                });
+                const selectedIsAvailable = vehicles.some(
+                    (vehicle) => String(vehicle.id) === selectedValue,
+                );
+                if (selectedIsAvailable) {
+                    vehicleSelect.value = selectedValue;
+                }
+
+                vehicleSelect.disabled = vehicles.length === 0;
+                submitButton.disabled =
+                    !canSubmitWithoutAvailabilityCheck || vehicles.length === 0;
+                if (startsAt.value && endsAt.value) {
+                    availabilityMessage.textContent = selectedIsAvailable
+                        ? `Доступно автомобилей: ${vehicles.length}.`
+                        : selectedValue
+                          ? `Ранее выбранный автомобиль занят. Доступно автомобилей: ${vehicles.length}.`
+                          : `Доступно автомобилей: ${vehicles.length}.`;
+                } else {
+                    availabilityMessage.textContent =
+                        startsAt.value || endsAt.value
+                            ? "Укажите обе даты, чтобы проверить доступность автомобилей."
+                            : "Укажите даты аренды, чтобы проверить доступность автомобилей.";
+                }
+            } catch {
+                if (requestId !== latestRequest) {
+                    return;
+                }
+                clearVehicles("Не удалось загрузить автомобили");
+                availabilityMessage.textContent =
+                    "Не удалось загрузить автомобили. Попробуйте выбрать класс ещё раз.";
+            }
+        };
+
+        vehicleClass.addEventListener("change", updateAvailableVehicles);
+        startsAt.addEventListener("change", updateAvailableVehicles);
+        endsAt.addEventListener("change", updateAvailableVehicles);
+        if (vehicleClass.value) {
+            updateAvailableVehicles();
+        }
+    })();
+</script>
 {% endblock %}

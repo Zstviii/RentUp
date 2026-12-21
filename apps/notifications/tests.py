@@ -139,7 +139,7 @@ class NotificationTests(TestCase):
         issued_at = timezone.now().replace(microsecond=0)
         contract = create_rental_contract(
             customer_id=self.customer.pk,
-            vehicle_class="economy",
+            vehicle_id=vehicle.pk,
             starts_at=issued_at - timedelta(hours=1),
             ends_at=issued_at + timedelta(hours=1),
         )
