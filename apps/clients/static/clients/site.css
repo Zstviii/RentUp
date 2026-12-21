@@ -792,11 +792,6 @@ pre {
     line-height: 1.4;
 }
 
-.audit-change-count {
-    color: var(--muted);
-    white-space: nowrap;
-}
-
 .audit-changes ul {
     display: grid;
     gap: 7px;

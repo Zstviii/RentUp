@@ -191,6 +191,29 @@ class AuditJournalTests(TestCase):
         self.assertIn("Логин", html)
         self.assertIn("Роль", html)
 
+    def test_verification_status_summary_shows_only_current_status(self):
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.USER_VERIFIED,
+            object_type="user",
+            object_label="Пользователь verified-account",
+            previous_values={"verification_status": "pending"},
+            new_values={"verification_status": "approved", "email": "demo@example.test"},
+        )
+
+        response = self.client.get(
+            reverse("audit:list"),
+            {"action": AuditEntry.Action.USER_VERIFIED},
+        )
+        html = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        summary = html.split("<summary>", 1)[1].split("</summary>", 1)[0]
+        self.assertIn("Подтверждён", summary)
+        self.assertNotIn("Ожидает проверки", summary)
+        self.assertNotIn("→", summary)
+        self.assertNotIn("и ещё", summary)
+        self.assertIn("Ожидает проверки → Подтверждён", html)
+
     def test_new_client_entry_is_persisted_without_optional_user(self):
         entry = AuditEntry.objects.get(action=AuditEntry.Action.CLIENT_CREATED)
 

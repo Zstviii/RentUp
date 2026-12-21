@@ -49,17 +49,12 @@
                                         <details class="audit-changes">
                                             <summary>
                                                 <strong>{{ first_change.label }}:</strong>
-                                                {% if first_change.label == "Статус договора" and first_change.kind == "changed" %}
+                                                {% if first_change.kind == "changed" %}
                                                     {{ first_change.new_value }}
-                                                {% elif first_change.kind == "changed" %}
-                                                    {{ first_change.old_value }} → {{ first_change.new_value }}
                                                 {% elif first_change.kind == "added" %}
                                                     {{ first_change.new_value }}
                                                 {% else %}
                                                     {{ first_change.old_value }} → удалено
-                                                {% endif %}
-                                                {% if entry.change_rows|length > 1 and first_change.label != "Статус договора" and entry.action != "user_registered" %}
-                                                    <span class="audit-change-count">и ещё {{ entry.change_rows|length|add:"-1" }}</span>
                                                 {% endif %}
                                             </summary>
                                             <ul>
