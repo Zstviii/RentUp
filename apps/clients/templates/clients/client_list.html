@@ -9,9 +9,6 @@
         <h1>Клиенты</h1>
         <p class="muted">Поиск по имени, телефону и документу.</p>
     </div>
-    {% if user_role != "customer" %}
-        <a class="button button-primary" href="{% url 'clients:create' %}">Добавить клиента</a>
-    {% endif %}
 </section>
 
 <form class="filter-panel" method="get">
@@ -59,8 +56,7 @@
     {% else %}
         <div class="empty-state">
             <h2>{% if request.GET.q %}По заданным условиям клиенты не найдены{% else %}Клиентов пока нет{% endif %}</h2>
-            <p class="muted">{% if request.GET %}Измените условия или сбросьте фильтры.{% else %}Добавьте клиента, чтобы оформить первый договор.{% endif %}</p>
-            {% if not request.GET and user_role != "customer" %}<a class="button button-primary" href="{% url 'clients:create' %}">Добавить клиента</a>{% endif %}
+            <p class="muted">{% if request.GET %}Измените условия или сбросьте фильтры.{% else %}Карточки появятся после регистрации клиента и подтверждения его данных.{% endif %}</p>
         </div>
     {% endif %}
 </section>

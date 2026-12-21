@@ -10,8 +10,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import UserProfile
-from apps.clients.models import Client
 from apps.audit.models import AuditEntry
+from apps.clients.models import Client
+from apps.clients.services import create_client
 from apps.contracts.models import AdditionalService, ContractCharge, RentalContract
 from apps.contracts.pricing import ServiceLine, calculate_rental_cost
 from apps.contracts.services import ServiceSelection, create_rental_contract
@@ -370,24 +371,17 @@ class RentalContractPersistenceTests(TestCase):
             ).exists()
         )
 
-    def test_rental_scenario_runs_through_client_and_contract_screens(self):
-        client_response = self.client.post(
-            reverse("clients:create"),
-            {
-                "first_name": "Мария",
-                "last_name": "Сценариева",
-                "phone": "+70000000011",
-                "email": "maria@example.test",
-                "document_type": "passport",
-                "document_number": "UI-CLIENT-001",
-                "driving_license_number": "UI-LICENSE-001",
-                "driving_license_expires_on": (
-                    self.end.date() + timedelta(days=1)
-                ).isoformat(),
-            },
+    def test_rental_scenario_uses_existing_client_through_contract_screens(self):
+        client_record = create_client(
+            first_name="Мария",
+            last_name="Сценариева",
+            phone="+70000000011",
+            email="maria@example.test",
+            document_type="Паспорт РФ",
+            document_number="1234 567891",
+            driving_license_number="1234 567891",
+            driving_license_expires_on=self.end.date() + timedelta(days=1),
         )
-        self.assertEqual(client_response.status_code, 302)
-        client_record = Client.objects.get(document_number="UI-CLIENT-001")
 
         contract_response = self.client.post(
             reverse("contracts:create"),

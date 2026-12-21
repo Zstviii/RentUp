@@ -42,6 +42,18 @@ class ClientStorageTests(TestCase):
             driving_license_expires_on=timezone.localdate() + timedelta(days=365),
         )
 
+    def test_staff_cannot_open_a_client_creation_page(self):
+        response = self.client.get("/clients/new/")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_client_list_does_not_offer_manual_card_creation(self):
+        response = self.client.get(reverse("clients:list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Добавить клиента")
+        self.assertNotContains(response, "/clients/new/")
+
     def test_create_detail_and_document_search_return_saved_client(self):
         saved_client = get_client(client_id=self.client_record.pk)
         found_client = find_client_by_document(

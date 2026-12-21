@@ -13,7 +13,7 @@
     </div>
 
     {% if not has_clients %}
-        <div class="notice notice-warning">Сначала добавьте клиента. <a href="{% url 'clients:create' %}">Создать карточку клиента</a></div>
+        <div class="notice notice-warning">Нет доступных клиентов. Клиенту нужно зарегистрироваться и пройти проверку данных, после этого его карточка появится здесь.</div>
     {% endif %}
     {% if not has_vehicle_classes %}
         <div class="notice notice-warning">Нет автомобилей с активным тарифом и статусом «Готов к аренде».</div>

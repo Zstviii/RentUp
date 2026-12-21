@@ -16,7 +16,6 @@ from apps.clients.forms import ClientFilterForm, ClientForm
 from apps.clients.models import Client
 from apps.clients.queries import filter_clients
 from apps.clients.services import (
-    create_client,
     delete_client,
     update_client,
 )
@@ -90,47 +89,6 @@ def client_export(request):
             "Права действуют до",
         ),
         rows=rows,
-    )
-
-
-@require_http_methods(["GET", "POST"])
-@role_required(
-    UserProfile.Role.ADMINISTRATOR,
-    UserProfile.Role.MANAGER,
-    UserProfile.Role.EMPLOYEE,
-)
-def client_create(request):
-    form = ClientForm(request.POST if request.method == "POST" else None)
-
-    if request.method == "POST":
-        if form.is_valid():
-            try:
-                client = create_client(**form.cleaned_data, actor=request.user)
-            except (ValidationError, ValueError) as error:
-                add_service_error(request, error)
-                record_failure(
-                    action=AuditEntry.Action.CLIENT_CREATED,
-                    object_type="client",
-                    object_label="Новая карточка клиента",
-                    actor=request.user,
-                    message="; ".join(service_error_messages(error)),
-                )
-            else:
-                messages.success(request, "Карточка клиента создана.")
-                return redirect("clients:detail", client_id=client.pk)
-        else:
-            record_failure(
-                action=AuditEntry.Action.CLIENT_CREATED,
-                object_type="client",
-                object_label="Новая карточка клиента",
-                actor=request.user,
-                message=form.errors.as_text(),
-            )
-
-    return render(
-        request,
-        "clients/client_form.html",
-        {"form": form, "heading": "Новый клиент"},
     )
 
 
