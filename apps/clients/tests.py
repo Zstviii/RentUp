@@ -7,8 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import UserProfile
+from apps.clients.forms import ClientFilterForm, ClientForm
 from apps.clients.models import Client
-from apps.clients.forms import ClientFilterForm
 from apps.clients.queries import filter_clients
 from apps.clients.services import (
     create_client,
@@ -90,9 +90,8 @@ class ClientStorageTests(TestCase):
                 "last_name": "Сидорова",
                 "phone": "+70000000004",
                 "email": "anna.new@example.test",
-                "document_type": "Passport",
-                "document_number": "AB123456",
-                "driving_license_number": "LIC-001",
+                "document_number": "1234-567890",
+                "driving_license_number": "1234 567890",
                 "driving_license_expires_on": (
                     timezone.localdate() + timedelta(days=365)
                 ).isoformat(),
@@ -103,6 +102,8 @@ class ClientStorageTests(TestCase):
         saved_client = get_client(client_id=self.client_record.pk)
         self.assertEqual(saved_client.last_name, "Сидорова")
         self.assertEqual(saved_client.phone, "+70000000004")
+        self.assertEqual(saved_client.document_type, "Паспорт РФ")
+        self.assertEqual(saved_client.document_number, "1234 567890")
 
     def test_client_search_filters_and_sorting_combine(self):
         create_client(
@@ -228,3 +229,65 @@ class ClientStorageTests(TestCase):
     def test_missing_client_raises_a_clear_model_exception(self):
         with self.assertRaisesRegex(Client.DoesNotExist, "не найден"):
             get_client(client_id=999)
+
+
+class ClientFormValidationTests(TestCase):
+    def test_phone_field_shows_example_as_placeholder_without_help_text(self):
+        field = ClientForm.base_fields["phone"]
+
+        self.assertEqual(field.widget.attrs["placeholder"], "+7 (999) 123-45-67")
+        self.assertFalse(field.help_text)
+
+    def client_form_data(self, **overrides):
+        data = {
+            "first_name": "Анна",
+            "last_name": "Иванова",
+            "phone": "+7 (999) 123-45-67",
+            "email": "anna@example.test",
+            "document_number": "12 34 567890",
+            "driving_license_number": "12 34 567890",
+            "driving_license_expires_on": timezone.localdate().isoformat(),
+        }
+        data.update(overrides)
+        return data
+
+    def test_client_form_accepts_russian_names_and_normalizes_phone_and_license(self):
+        form = ClientForm(
+            self.client_form_data(
+                first_name=" Анна-Мария ",
+                phone="+7(999)1234567",
+                document_number="1234-567890",
+                driving_license_number="1234-567890",
+            )
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["first_name"], "Анна-Мария")
+        self.assertEqual(form.cleaned_data["phone"], "+79991234567")
+        self.assertEqual(form.cleaned_data["document_type"], "Паспорт РФ")
+        self.assertEqual(form.cleaned_data["document_number"], "1234 567890")
+        self.assertEqual(form.cleaned_data["driving_license_number"], "1234 567890")
+        self.assertNotIn("document_type", form.fields)
+
+    def test_client_form_rejects_non_russian_names_and_invalid_phone_or_license(self):
+        cases = (
+            {"first_name": "Anna"},
+            {"last_name": "Иванова2"},
+            {"phone": "8 (999) 123-45-67"},
+            {"phone": "+7 999 123"},
+            {"document_number": "AB123456"},
+            {"document_number": "123456789"},
+            {"driving_license_number": "123 567890"},
+            {"driving_license_number": "ABCD 567890"},
+        )
+
+        for values in cases:
+            with self.subTest(values=values):
+                form = ClientForm(self.client_form_data(**values))
+                self.assertFalse(form.is_valid())
+
+    def test_client_form_validates_optional_email(self):
+        form = ClientForm(self.client_form_data(email="not-an-email"))
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("email", form.errors)
