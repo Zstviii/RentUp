@@ -736,6 +736,19 @@ small {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.dashboard-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dashboard-stats .stat-card {
+    min-height: 112px;
+    padding: 16px;
+}
+
+.dashboard-stats .stat-card strong {
+    font-size: 32px;
+}
+
 .stat-card,
 .panel,
 .action-panel {
@@ -801,6 +814,10 @@ small {
     border: 1px solid var(--line);
     border-radius: 14px;
     background: var(--surface);
+}
+
+.mobile-filter-disclosure > summary {
+    display: none;
 }
 
 .filter-grid {
@@ -987,6 +1004,11 @@ label {
 
 .table-wrap {
     overflow-x: auto;
+}
+
+.table-wrap:focus-visible {
+    outline: 3px solid rgb(29 100 79 / 20%);
+    outline-offset: 2px;
 }
 
 .pagination,
@@ -1379,6 +1401,48 @@ tbody tr:last-child td {
         padding: 7px 9px;
     }
 
+    .mobile-filter-disclosure > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 40px;
+        cursor: pointer;
+        font-weight: 700;
+        list-style: none;
+    }
+
+    .mobile-filter-disclosure > summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .mobile-filter-disclosure > summary::after {
+        color: var(--muted);
+        content: "Показать";
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .mobile-filter-disclosure[open] > summary {
+        margin-bottom: 14px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .mobile-filter-disclosure[open] > summary::after {
+        content: "Скрыть";
+    }
+
+    .table-wrap.is-scrollable::before {
+        display: block;
+        margin-bottom: 8px;
+        padding: 7px 9px;
+        border-radius: 8px;
+        background: #f3f6f3;
+        color: var(--muted);
+        content: "Сдвиньте таблицу в сторону, чтобы увидеть остальные столбцы.";
+        font-size: 12px;
+    }
+
     .account-stats .stat-card {
         min-width: 0;
         padding: 12px;
@@ -1409,6 +1473,10 @@ tbody tr:last-child td {
     }
 
     .account-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 

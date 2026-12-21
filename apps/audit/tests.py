@@ -20,6 +20,10 @@ class AuditJournalTests(TestCase):
         user.profile.save(update_fields=("role",))
         self.client.force_login(user)
 
+    def _audit_change_summary(self, html):
+        audit_changes = html.split('<details class="audit-changes">', 1)[1]
+        return audit_changes.split("<summary>", 1)[1].split("</summary>", 1)[0]
+
     def test_customer_changes_store_previous_and_new_values(self):
         user = get_user_model().objects.create_user(
             username="audit-customer",
@@ -227,7 +231,7 @@ class AuditJournalTests(TestCase):
             html,
             r"<summary>\s*<strong>Статус договора:</strong>\s*Закрыт",
         )
-        summary = html.split("<summary>", 1)[1].split("</summary>", 1)[0]
+        summary = self._audit_change_summary(html)
         self.assertNotIn("и ещё", summary)
         self.assertIn("В аренде → Закрыт", html)
 
@@ -249,7 +253,7 @@ class AuditJournalTests(TestCase):
         html = response.content.decode()
 
         self.assertEqual(response.status_code, 200)
-        summary = html.split("<summary>", 1)[1].split("</summary>", 1)[0]
+        summary = self._audit_change_summary(html)
         self.assertNotIn("и ещё", summary)
         self.assertIn("Логин", html)
         self.assertIn("Роль", html)
@@ -270,7 +274,7 @@ class AuditJournalTests(TestCase):
         html = response.content.decode()
 
         self.assertEqual(response.status_code, 200)
-        summary = html.split("<summary>", 1)[1].split("</summary>", 1)[0]
+        summary = self._audit_change_summary(html)
         self.assertIn("Подтверждён", summary)
         self.assertNotIn("Ожидает проверки", summary)
         self.assertNotIn("→", summary)

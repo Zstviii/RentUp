@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}RentUp{% endblock %}</title>
     <script>document.documentElement.classList.add("js");</script>
-    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261222">
+    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261222-2">
 </head>
 <body>
     <header class="site-header">
@@ -110,6 +110,10 @@
             const siteHeader = document.querySelector(".site-header");
             const mobileMenuToggle = document.querySelector(".mobile-menu-toggle");
             const mobileNavigation = window.matchMedia("(max-width: 720px)");
+            const filterDisclosures = document.querySelectorAll(
+                ".mobile-filter-disclosure",
+            );
+            const tableWrappers = document.querySelectorAll(".table-wrap");
             const activeNavigationItem = siteHeader.querySelector(
                 '[aria-current="page"]',
             );
@@ -119,6 +123,27 @@
             const closeMobileNavigation = () => {
                 siteHeader.classList.remove("mobile-navigation-open");
                 mobileMenuToggle.setAttribute("aria-expanded", "false");
+            };
+
+            const updateTableScrollability = () => {
+                tableWrappers.forEach((wrapper) => {
+                    const isScrollable =
+                        wrapper.scrollWidth > wrapper.clientWidth + 1;
+                    wrapper.classList.toggle("is-scrollable", isScrollable);
+
+                    if (isScrollable) {
+                        wrapper.setAttribute("tabindex", "0");
+                        wrapper.setAttribute("role", "region");
+                        wrapper.setAttribute(
+                            "aria-label",
+                            "Таблица с горизонтальной прокруткой. Используйте прокрутку, чтобы увидеть все столбцы.",
+                        );
+                    } else {
+                        wrapper.removeAttribute("tabindex");
+                        wrapper.removeAttribute("role");
+                        wrapper.removeAttribute("aria-label");
+                    }
+                });
             };
 
             if (activeNavigationItem) {
@@ -131,6 +156,10 @@
                 if (!mobileNavigation.matches) {
                     closeMobileNavigation();
                 }
+                filterDisclosures.forEach((disclosure) => {
+                    disclosure.open = !mobileNavigation.matches;
+                });
+                updateTableScrollability();
             };
 
             mobileMenuToggle.addEventListener("click", () => {
@@ -148,7 +177,12 @@
                 .forEach((link) => {
                     link.addEventListener("click", closeMobileNavigation);
                 });
-            window.addEventListener("pageshow", closeMobileNavigation);
+            window.addEventListener("resize", updateTableScrollability);
+            window.addEventListener("pageshow", () => {
+                closeMobileNavigation();
+                synchronizeMobileNavigation();
+            });
+            synchronizeMobileNavigation();
             siteHeader.addEventListener("keydown", (event) => {
                 if (
                     event.key === "Escape" &&

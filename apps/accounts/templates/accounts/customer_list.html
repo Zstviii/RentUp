@@ -12,20 +12,23 @@
 </section>
 
 <form class="filter-panel" method="get">
-    <div class="filter-grid">
-        {% for field in form %}
-            <div class="form-field{% if field.errors %} field-invalid{% endif %}">
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {{ field }}
-                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
-            </div>
-        {% endfor %}
-    </div>
-    <div class="form-actions filter-actions">
-        <button class="button button-primary" type="submit">Применить фильтры</button>
-        <a class="button button-reset" href="{% url 'accounts:customers' %}">Сбросить</a>
-        <a class="button button-export" href="{% url 'accounts:customer_export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
-    </div>
+    <details class="mobile-filter-disclosure" open>
+        <summary>Фильтры</summary>
+        <div class="filter-grid">
+            {% for field in form %}
+                <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="form-actions filter-actions">
+            <button class="button button-primary" type="submit">Применить фильтры</button>
+            <a class="button button-reset" href="{% url 'accounts:customers' %}">Сбросить</a>
+            <a class="button button-export" href="{% url 'accounts:customer_export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
+        </div>
+    </details>
 </form>
 
 <section class="panel">
