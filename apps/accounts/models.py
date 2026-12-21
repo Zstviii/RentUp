@@ -9,6 +9,11 @@ class UserProfile(models.Model):
         EMPLOYEE = "employee", "Сотрудник"
         CUSTOMER = "customer", "Клиент"
 
+    class VerificationStatus(models.TextChoices):
+        PENDING = "pending", "Ожидает проверки"
+        CORRECTIONS_REQUESTED = "corrections_requested", "Нужны исправления"
+        APPROVED = "approved", "Подтверждён"
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -19,6 +24,21 @@ class UserProfile(models.Model):
         choices=Role.choices,
         default=Role.CUSTOMER,
         db_index=True,
+    )
+    verification_status = models.CharField(
+        max_length=24,
+        choices=VerificationStatus.choices,
+        default=VerificationStatus.APPROVED,
+        db_index=True,
+    )
+    verification_message = models.TextField(blank=True)
+    verification_reviewed_at = models.DateTimeField(null=True, blank=True)
+    verification_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_customer_profiles",
     )
     client = models.OneToOneField(
         "clients.Client",

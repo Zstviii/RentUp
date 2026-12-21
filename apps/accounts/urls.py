@@ -8,6 +8,22 @@ urlpatterns = [
     path("register/", views.register, name="register"),
     path("login/", views.RentUpLoginView.as_view(), name="login"),
     path("logout/", views.RentUpLogoutView.as_view(), name="logout"),
+    path("verification/", views.customer_verification, name="verification"),
+    path(
+        "manage/verifications/",
+        views.verification_queue,
+        name="verification_queue",
+    ),
+    path(
+        "manage/verifications/<int:user_id>/approve/",
+        views.approve_customer,
+        name="approve_customer",
+    ),
+    path(
+        "manage/verifications/<int:user_id>/corrections/",
+        views.request_customer_corrections,
+        name="request_customer_corrections",
+    ),
     path("profile/", views.profile, name="profile"),
     path("password/", views.change_password, name="password"),
     path("manage/", views.admin_user_list, name="admin_users"),

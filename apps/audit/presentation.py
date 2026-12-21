@@ -19,6 +19,7 @@ FIELD_LABELS = {
     "username": "Логин",
     "role": "Роль",
     "is_active": "Статус учётной записи",
+    "verification_status": "Проверка учётной записи",
     "client_id": "Клиент",
     "vehicle_id": "Автомобиль",
     "status": "Статус договора",
@@ -49,6 +50,7 @@ FIELD_LABELS = {
 
 CHOICE_LABELS = {
     "role": dict(UserProfile.Role.choices),
+    "verification_status": dict(UserProfile.VerificationStatus.choices),
     "status": dict(RentalContract.Status.choices),
     "contract_status": dict(RentalContract.Status.choices),
     "vehicle_status": dict(Vehicle.Status.choices),

@@ -237,6 +237,7 @@ class ClientFormValidationTests(TestCase):
 
         self.assertEqual(field.widget.attrs["placeholder"], "+7 (999) 123-45-67")
         self.assertFalse(field.help_text)
+        self.assertEqual(ClientForm()["phone"].value(), "+7")
 
     def client_form_data(self, **overrides):
         data = {

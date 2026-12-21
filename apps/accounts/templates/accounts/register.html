@@ -3,12 +3,56 @@
 {% block title %}Регистрация — RentUp{% endblock %}
 
 {% block content %}
-<section class="page-heading"><div><p class="eyebrow">Учётная запись клиента</p><h1>Регистрация</h1></div></section>
-<section class="panel form-panel">
-    <form method="post" class="stack-form">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button class="button button-primary" type="submit">Создать аккаунт</button>
-    </form>
+<section class="auth-register">
+    <div class="auth-intro">
+        <p class="eyebrow">Новый клиент RentUp</p>
+        <h1>Создать аккаунт</h1>
+        <p class="muted">Заполните данные аккаунта и карточки клиента. После отправки регистрация поступит руководителю или администратору на проверку.</p>
+    </div>
+
+    <section class="panel auth-card">
+        <form method="post" class="auth-form">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <fieldset class="auth-fieldset">
+                <legend>Учётная запись</legend>
+                <div class="auth-fields-grid">
+                    {% for field in form %}
+                        {% if field.name == "username" or field.name == "email" or field.name == "password1" or field.name == "password2" %}
+                            <div class="form-field auth-field-{{ field.name }}{% if field.errors %} field-invalid{% endif %}">
+                                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                {{ field }}
+                                {% if field.help_text %}<div class="auth-help">{{ field.help_text }}</div>{% endif %}
+                                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </fieldset>
+
+            <fieldset class="auth-fieldset">
+                <legend>Данные клиента</legend>
+                <div class="auth-fields-grid">
+                    {% for field in form %}
+                        {% if field.name == "first_name" or field.name == "last_name" or field.name == "phone" or field.name == "document_number" or field.name == "driving_license_number" or field.name == "driving_license_expires_on" %}
+                            <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                {{ field }}
+                                {% if field.help_text %}<div class="auth-help">{{ field.help_text }}</div>{% endif %}
+                                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </fieldset>
+
+            <p class="auth-review-note">После отправки вы сможете войти и отслеживать проверку. Доступ к сервису откроется после подтверждения данных.</p>
+            <button class="button button-primary auth-submit" type="submit">Отправить на проверку</button>
+        </form>
+        <p class="auth-switch">Уже есть аккаунт? <a href="{% url 'accounts:login' %}">Войти</a></p>
+    </section>
 </section>
 {% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Проверка регистрации — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Регистрация клиента</p>
+        <h1>Проверка данных</h1>
+        {% if profile.verification_status == "corrections_requested" %}
+            <p class="muted">Проверяющий попросил исправить анкету.</p>
+        {% else %}
+            <p class="muted">Аккаунт и карточка клиента ожидают проверки руководителем или администратором.</p>
+        {% endif %}
+    </div>
+</section>
+
+<section class="panel form-panel">
+    {% if profile.verification_status == "corrections_requested" %}
+        <div class="message message-error">
+            <strong>Комментарий проверяющего:</strong>
+            <p>{{ profile.verification_message }}</p>
+        </div>
+        {% if form %}
+            <h2>Исправьте данные</h2>
+            <form method="post" class="stack-form">
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+                {% for field in form %}
+                    <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+                        {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                    </div>
+                {% endfor %}
+                <button class="button button-primary" type="submit">Отправить на повторную проверку</button>
+            </form>
+        {% endif %}
+    {% else %}
+        <span class="status-pill status-pending">Ожидает проверки</span>
+        <p class="muted">До подтверждения остальные разделы RentUp недоступны. Если проверяющему понадобятся исправления, его комментарий появится здесь.</p>
+    {% endif %}
+</section>
+{% endblock %}

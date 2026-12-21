@@ -5,6 +5,12 @@ from django.db.models import Q
 
 from apps.accounts.models import UserProfile
 from apps.clients.models import Client
+from apps.clients.validators import (
+    TelephoneInput,
+    clean_russian_name,
+    clean_russian_phone,
+    clean_russian_series_number,
+)
 
 User = get_user_model()
 
@@ -18,8 +24,33 @@ class CaseInsensitiveAuthenticationForm(AuthenticationForm):
 
 class RegistrationForm(UserCreationForm):
     email = forms.EmailField(label="Электронная почта")
-    first_name = forms.CharField(label="Имя", max_length=150)
-    last_name = forms.CharField(label="Фамилия", max_length=150)
+    first_name = forms.CharField(label="Имя", max_length=100)
+    last_name = forms.CharField(label="Фамилия", max_length=100)
+    phone = forms.CharField(
+        max_length=30,
+        label="Телефон",
+        initial="+7",
+        widget=TelephoneInput(
+            attrs={
+                "inputmode": "tel",
+                "placeholder": "+7 (999) 123-45-67",
+            }
+        ),
+    )
+    document_number = forms.CharField(
+        max_length=50,
+        label="Номер паспорта РФ",
+        help_text="10 цифр: серия и номер. Разделители не обязательны.",
+    )
+    driving_license_number = forms.CharField(
+        max_length=50,
+        label="Серия и номер В/У",
+        help_text="10 цифр: 4 цифры серии и 6 цифр номера. Разделители не обязательны.",
+    )
+    driving_license_expires_on = forms.DateField(
+        label="В/У действует до",
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+    )
 
     class Meta(UserCreationForm.Meta):
         model = User
@@ -30,6 +61,32 @@ class RegistrationForm(UserCreationForm):
         if User.objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("Этот логин уже занят.")
         return username
+
+    def clean_first_name(self):
+        return clean_russian_name(self.cleaned_data["first_name"], "Имя")
+
+    def clean_last_name(self):
+        return clean_russian_name(self.cleaned_data["last_name"], "Фамилия")
+
+    def clean_phone(self):
+        return clean_russian_phone(self.cleaned_data["phone"])
+
+    def clean_document_number(self):
+        return clean_russian_series_number(
+            self.cleaned_data["document_number"],
+            "паспорта РФ",
+        )
+
+    def clean_driving_license_number(self):
+        return clean_russian_series_number(
+            self.cleaned_data["driving_license_number"],
+            "В/У",
+        )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        cleaned_data["document_type"] = "Паспорт РФ"
+        return cleaned_data
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -51,6 +108,15 @@ class ProfileForm(forms.ModelForm):
             "last_name": "Фамилия",
             "email": "Электронная почта",
         }
+
+
+class VerificationCorrectionForm(forms.Form):
+    message = forms.CharField(
+        label="Что нужно исправить",
+        min_length=5,
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
 
 
 class AdminUserCreationForm(UserCreationForm):

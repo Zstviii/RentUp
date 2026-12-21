@@ -1,7 +1,12 @@
-import re
-
 from django import forms
 from django.db import models
+
+from apps.clients.validators import (
+    TelephoneInput,
+    clean_russian_name,
+    clean_russian_phone,
+    clean_russian_series_number,
+)
 
 
 class ClientForm(forms.Form):
@@ -10,7 +15,13 @@ class ClientForm(forms.Form):
     phone = forms.CharField(
         max_length=30,
         label="Телефон",
-        widget=forms.TextInput(attrs={"placeholder": "+7 (999) 123-45-67"}),
+        initial="+7",
+        widget=TelephoneInput(
+            attrs={
+                "inputmode": "tel",
+                "placeholder": "+7 (999) 123-45-67",
+            }
+        ),
     )
     email = forms.EmailField(required=False, label="Электронная почта")
     document_number = forms.CharField(
@@ -32,51 +43,25 @@ class ClientForm(forms.Form):
     )
 
     def clean_first_name(self):
-        return self._clean_russian_name("first_name", "Имя")
+        return clean_russian_name(self.cleaned_data["first_name"], "Имя")
 
     def clean_last_name(self):
-        return self._clean_russian_name("last_name", "Фамилия")
-
-    def _clean_russian_name(self, field_name, label):
-        value = " ".join(self.cleaned_data[field_name].split())
-        if not re.fullmatch(r"[А-ЯЁа-яё]+(?:[ -][А-ЯЁа-яё]+)*", value):
-            raise forms.ValidationError(
-                f"{label} можно указывать только русскими буквами; "
-                "допускаются пробелы и дефис."
-            )
-        return value
+        return clean_russian_name(self.cleaned_data["last_name"], "Фамилия")
 
     def clean_phone(self):
-        value = self.cleaned_data["phone"].strip()
-        if not re.fullmatch(r"\+7[0-9\s()\-]*", value):
-            raise forms.ValidationError(
-                "Введите российский номер, начинающийся с +7."
-            )
-
-        digits = re.sub(r"[^0-9]", "", value)
-        if len(digits) != 11 or not digits.startswith("7"):
-            raise forms.ValidationError(
-                "Российский номер должен содержать +7 и ещё 10 цифр."
-            )
-        return f"+{digits}"
+        return clean_russian_phone(self.cleaned_data["phone"])
 
     def clean_driving_license_number(self):
-        value = self.cleaned_data["driving_license_number"].strip()
-        if not re.fullmatch(r"[0-9]{2}\s?[0-9]{2}[\s-]?[0-9]{6}", value):
-            raise forms.ValidationError(
-                "Введите 4 цифры серии и 6 цифр номера В/У."
-            )
-        digits = re.sub(r"[^0-9]", "", value)
-        return f"{digits[:4]} {digits[4:]}"
+        return clean_russian_series_number(
+            self.cleaned_data["driving_license_number"],
+            "В/У",
+        )
 
     def clean_document_number(self):
-        value = self.cleaned_data["document_number"].strip()
-        if not re.fullmatch(r"[0-9]{2}\s?[0-9]{2}[\s-]?[0-9]{6}", value):
-            raise forms.ValidationError(
-                "Введите 4 цифры серии и 6 цифр номера паспорта РФ."
-            )
-        digits = re.sub(r"[^0-9]", "", value)
-        return f"{digits[:4]} {digits[4:]}"
+        return clean_russian_series_number(
+            self.cleaned_data["document_number"],
+            "паспорта РФ",
+        )
 
     def clean(self):
         cleaned_data = super().clean()

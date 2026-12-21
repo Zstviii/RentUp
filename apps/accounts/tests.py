@@ -40,6 +40,13 @@ def make_client_record(*, label, actor=None):
 
 
 class AccountAuthenticationTests(TestCase):
+    def test_registration_phone_is_prefilled_with_country_code(self):
+        response = self.client.get(reverse("accounts:register"))
+
+        self.assertContains(response, 'name="phone"')
+        self.assertContains(response, 'value="+7"')
+        self.assertContains(response, 'type="tel"')
+
     def test_auth_pages_hide_client_and_contract_navigation(self):
         for page_name in ("login", "register"):
             with self.subTest(page_name=page_name):
@@ -91,6 +98,12 @@ class AccountAuthenticationTests(TestCase):
                 "first_name": "Новый",
                 "last_name": "Клиент",
                 "email": "new@example.test",
+                "phone": "+7 (999) 123-45-67",
+                "document_number": "12 34 567890",
+                "driving_license_number": "98 76 543210",
+                "driving_license_expires_on": (
+                    timezone.localdate() + timedelta(days=365)
+                ).isoformat(),
                 "password1": PASSWORD,
                 "password2": PASSWORD,
             },
@@ -98,10 +111,21 @@ class AccountAuthenticationTests(TestCase):
 
         user = User.objects.get(username="new-customer")
         self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("accounts:verification"))
         self.assertEqual(user.profile.role, UserProfile.Role.CUSTOMER)
+        self.assertEqual(
+            user.profile.verification_status,
+            UserProfile.VerificationStatus.PENDING,
+        )
+        self.assertEqual(user.profile.client.phone, "+79991234567")
+        self.assertEqual(user.profile.client.document_type, "Паспорт РФ")
+        self.assertEqual(user.profile.client.document_number, "1234 567890")
         self.assertTrue(user.check_password(PASSWORD))
         self.assertNotEqual(user.password, PASSWORD)
         self.assertTrue(AuditEntry.objects.filter(action=AuditEntry.Action.USER_REGISTERED).exists())
+        self.assertTrue(
+            AuditEntry.objects.filter(action=AuditEntry.Action.CLIENT_CREATED).exists()
+        )
 
     def test_registration_rejects_case_insensitive_duplicate_login(self):
         User.objects.create_user(username="RentUpUser", password=PASSWORD)
@@ -113,6 +137,12 @@ class AccountAuthenticationTests(TestCase):
                 "first_name": "Повтор",
                 "last_name": "Логин",
                 "email": "duplicate@example.test",
+                "phone": "+7 (999) 111-22-33",
+                "document_number": "11 11 111111",
+                "driving_license_number": "11 11 222222",
+                "driving_license_expires_on": (
+                    timezone.localdate() + timedelta(days=365)
+                ).isoformat(),
                 "password1": PASSWORD,
                 "password2": PASSWORD,
             },
@@ -240,6 +270,158 @@ class AccountAuthenticationTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse("accounts:login"), response.url)
+
+
+class CustomerVerificationTests(TestCase):
+    def setUp(self):
+        self.manager = make_user("verification-manager", UserProfile.Role.MANAGER)
+        self.customer = User.objects.create_user(
+            username="verification-customer",
+            password=PASSWORD,
+            first_name="Тест",
+            last_name="Клиент",
+            email="verify@example.test",
+        )
+        self.profile = self.customer.profile
+        self.profile.verification_status = UserProfile.VerificationStatus.PENDING
+        self.profile.client = create_client(
+            first_name="Тест",
+            last_name="Клиент",
+            phone="+79991112233",
+            email="verify@example.test",
+            document_type="Паспорт РФ",
+            document_number="1234 567890",
+            driving_license_number="9876 543210",
+            driving_license_expires_on=timezone.localdate() + timedelta(days=365),
+            actor=self.manager,
+        )
+        self.profile.save(update_fields=("client", "verification_status"))
+
+    def test_pending_customer_is_limited_to_verification_and_logout(self):
+        self.client.force_login(self.customer)
+
+        response = self.client.get(reverse("clients:list"))
+        status_response = self.client.get(reverse("accounts:verification"))
+
+        self.assertRedirects(response, reverse("accounts:verification"))
+        self.assertEqual(status_response.status_code, 200)
+        self.assertContains(status_response, "Ожидает проверки")
+        self.assertNotContains(status_response, reverse("contracts:list"))
+
+    def test_manager_can_see_and_approve_registration(self):
+        self.client.force_login(self.manager)
+
+        queue_response = self.client.get(reverse("accounts:verification_queue"))
+        approval_response = self.client.post(
+            reverse("accounts:approve_customer", args=[self.customer.pk])
+        )
+
+        self.profile.refresh_from_db()
+        self.assertEqual(queue_response.status_code, 200)
+        self.assertContains(queue_response, "verification-customer")
+        self.assertEqual(approval_response.status_code, 302)
+        self.assertEqual(
+            self.profile.verification_status,
+            UserProfile.VerificationStatus.APPROVED,
+        )
+        self.assertTrue(
+            AuditEntry.objects.filter(action=AuditEntry.Action.USER_VERIFIED).exists()
+        )
+
+    def test_manager_can_request_customer_corrections(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse(
+                "accounts:request_customer_corrections",
+                args=[self.customer.pk],
+            ),
+            {"message": "Проверьте номер паспорта."},
+        )
+
+        self.profile.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.profile.verification_status,
+            UserProfile.VerificationStatus.CORRECTIONS_REQUESTED,
+        )
+        self.assertEqual(
+            self.profile.verification_message,
+            "Проверьте номер паспорта.",
+        )
+        self.assertTrue(
+            AuditEntry.objects.filter(
+                action=AuditEntry.Action.USER_CORRECTIONS_REQUESTED
+            ).exists()
+        )
+
+    def test_employee_cannot_open_registration_verification_queue(self):
+        employee = make_user("verification-employee", UserProfile.Role.EMPLOYEE)
+        self.client.force_login(employee)
+        self.client.raise_request_exception = False
+
+        response = self.client.get(reverse("accounts:verification_queue"))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_customer_can_correct_requested_data_and_resubmit(self):
+        self.profile.verification_status = (
+            UserProfile.VerificationStatus.CORRECTIONS_REQUESTED
+        )
+        self.profile.verification_message = "Проверьте номер телефона."
+        self.profile.save(update_fields=("verification_status", "verification_message"))
+        self.client.force_login(self.customer)
+
+        response = self.client.post(
+            reverse("accounts:verification"),
+            {
+                "first_name": "Новый",
+                "last_name": "Клиент",
+                "email": "new-verify@example.test",
+                "phone": "+7 (999) 444-55-66",
+                "document_number": "22 22 222222",
+                "driving_license_number": "33 33 333333",
+                "driving_license_expires_on": (
+                    timezone.localdate() + timedelta(days=730)
+                ).isoformat(),
+            },
+        )
+
+        self.customer.refresh_from_db()
+        self.profile.refresh_from_db()
+        self.profile.client.refresh_from_db()
+        self.assertRedirects(response, reverse("accounts:verification"))
+        self.assertEqual(self.customer.first_name, "Новый")
+        self.assertEqual(self.customer.email, "new-verify@example.test")
+        self.assertEqual(self.profile.client.phone, "+79994445566")
+        self.assertEqual(self.profile.client.document_type, "Паспорт РФ")
+        self.assertEqual(self.profile.client.document_number, "2222 222222")
+        self.assertEqual(
+            self.profile.verification_status,
+            UserProfile.VerificationStatus.PENDING,
+        )
+        self.assertEqual(self.profile.verification_message, "")
+
+    def test_customer_profile_updates_are_synced_to_client_card(self):
+        self.profile.verification_status = UserProfile.VerificationStatus.APPROVED
+        self.profile.save(update_fields=("verification_status",))
+        self.client.force_login(self.customer)
+
+        response = self.client.post(
+            reverse("accounts:profile"),
+            {
+                "first_name": "Обновлённое",
+                "last_name": "Имя",
+                "email": "updated@example.test",
+            },
+        )
+
+        self.customer.refresh_from_db()
+        self.profile.client.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.profile.client.first_name, "Обновлённое")
+        self.assertEqual(self.profile.client.last_name, "Имя")
+        self.assertEqual(self.profile.client.email, "updated@example.test")
 
 
 class RoleAndDataAccessTests(TestCase):

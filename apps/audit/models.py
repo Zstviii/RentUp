@@ -19,6 +19,11 @@ class AuditEntry(models.Model):
         USER_ROLE_CHANGED = "user_role_changed", "Изменение роли"
         USER_BLOCKED = "user_blocked", "Блокировка учётной записи"
         USER_UNBLOCKED = "user_unblocked", "Разблокировка учётной записи"
+        USER_VERIFIED = "user_verified", "Подтверждение учётной записи"
+        USER_CORRECTIONS_REQUESTED = (
+            "user_corrections_requested",
+            "Запрос исправлений в анкете",
+        )
 
     class Result(models.TextChoices):
         SUCCESS = "success", "Успешно"

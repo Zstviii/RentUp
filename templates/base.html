@@ -15,19 +15,28 @@
                     <a class="brand" href="{% url 'home' %}">RentUp</a>
                     {% if request.user.is_authenticated %}
                         <nav class="account-nav" aria-label="Профиль и уведомления">
-                            <a href="{% url 'accounts:profile' %}"
-                               class="{% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}nav-current{% endif %}"
-                               {% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}aria-current="page"{% endif %}>Профиль</a>
-                            {% if user_role == "administrator" %}
-                                <a href="{% url 'accounts:admin_users' %}"
-                                   class="{% if current_namespace == 'accounts' and current_url != 'profile' and current_url != 'password' and current_url != 'login' and current_url != 'register' and current_url != 'logout' %}nav-current{% endif %}"
-                                   {% if current_namespace == 'accounts' and current_url != 'profile' and current_url != 'password' and current_url != 'login' and current_url != 'register' and current_url != 'logout' %}aria-current="page"{% endif %}>Пользователи</a>
+                            {% if user_role == "customer" and current_namespace == "accounts" and current_url == "verification" %}
+                                <a href="{% url 'accounts:verification' %}" class="nav-current" aria-current="page">Проверка регистрации</a>
+                            {% else %}
+                                <a href="{% url 'accounts:profile' %}"
+                                   class="{% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}nav-current{% endif %}"
+                                   {% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}aria-current="page"{% endif %}>Профиль</a>
+                                {% if user_role == "administrator" %}
+                                    <a href="{% url 'accounts:admin_users' %}"
+                                       class="{% if current_namespace == 'accounts' and current_url != 'profile' and current_url != 'password' and current_url != 'login' and current_url != 'register' and current_url != 'logout' and current_url != 'verification' and current_url != 'verification_queue' %}nav-current{% endif %}"
+                                       {% if current_namespace == 'accounts' and current_url != 'profile' and current_url != 'password' and current_url != 'login' and current_url != 'register' and current_url != 'logout' and current_url != 'verification' and current_url != 'verification_queue' %}aria-current="page"{% endif %}>Пользователи</a>
+                                {% endif %}
+                                {% if user_role == "administrator" or user_role == "manager" %}
+                                    <a href="{% url 'accounts:verification_queue' %}"
+                                       class="{% if current_namespace == 'accounts' and current_url == 'verification_queue' %}nav-current{% endif %}"
+                                       {% if current_namespace == 'accounts' and current_url == 'verification_queue' %}aria-current="page"{% endif %}>Проверка регистраций</a>
+                                {% endif %}
+                                <a href="{% url 'notifications:list' %}"
+                                   class="{% if current_namespace == 'notifications' %}nav-current{% endif %}"
+                                   {% if current_namespace == 'notifications' %}aria-current="page"{% endif %}>
+                                    Уведомления{% if unread_notifications_count %}<span class="notification-count">{{ unread_notifications_count }}</span>{% endif %}
+                                </a>
                             {% endif %}
-                            <a href="{% url 'notifications:list' %}"
-                               class="{% if current_namespace == 'notifications' %}nav-current{% endif %}"
-                               {% if current_namespace == 'notifications' %}aria-current="page"{% endif %}>
-                                Уведомления{% if unread_notifications_count %}<span class="notification-count">{{ unread_notifications_count }}</span>{% endif %}
-                            </a>
                             <form action="{% url 'accounts:logout' %}" method="post" class="nav-form">
                                 {% csrf_token %}
                                 <button type="submit" class="nav-link">Выйти</button>
@@ -44,7 +53,7 @@
                         </nav>
                     {% endif %}
                 </div>
-                {% if current_namespace != "accounts" or current_url != "login" and current_url != "register" %}
+                {% if current_namespace != "accounts" or current_url != "login" and current_url != "register" and current_url != "verification" %}
                     <div class="header-main">
                         <nav class="primary-nav" aria-label="Основная навигация">
                             <a href="{% url 'home' %}"
