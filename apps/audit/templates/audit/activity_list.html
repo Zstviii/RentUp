@@ -44,9 +44,41 @@
                             <td><span class="status-pill status-{{ entry.result }}">{{ entry.get_result_display }}</span>{% if entry.message %}<small>{{ entry.message }}</small>{% endif %}</td>
                             <td>{% if entry.actor %}{{ entry.actor.get_full_name|default:entry.actor.username }}{% else %}—{% endif %}</td>
                             <td>
-                                {% if entry.previous_values %}<details><summary>Предыдущие</summary><pre>{{ entry.previous_values|pprint }}</pre></details>{% endif %}
-                                {% if entry.new_values %}<details><summary>Новые</summary><pre>{{ entry.new_values|pprint }}</pre></details>{% endif %}
-                                {% if not entry.previous_values and not entry.new_values %}—{% endif %}
+                                {% if entry.change_rows %}
+                                    {% with first_change=entry.change_rows.0 %}
+                                        <details class="audit-changes">
+                                            <summary>
+                                                <strong>{{ first_change.label }}:</strong>
+                                                {% if first_change.kind == "changed" %}
+                                                    {{ first_change.old_value }} → {{ first_change.new_value }}
+                                                {% elif first_change.kind == "added" %}
+                                                    {{ first_change.new_value }}
+                                                {% else %}
+                                                    {{ first_change.old_value }} → удалено
+                                                {% endif %}
+                                                {% if entry.change_rows|length > 1 %}
+                                                    <span class="audit-change-count">и ещё {{ entry.change_rows|length|add:"-1" }}</span>
+                                                {% endif %}
+                                            </summary>
+                                            <ul>
+                                                {% for change in entry.change_rows %}
+                                                    <li>
+                                                        <strong>{{ change.label }}</strong>
+                                                        {% if change.kind == "changed" %}
+                                                            <span>{{ change.old_value }} → {{ change.new_value }}</span>
+                                                        {% elif change.kind == "added" %}
+                                                            <span>{{ change.new_value }}</span>
+                                                        {% else %}
+                                                            <span>{{ change.old_value }} → удалено</span>
+                                                        {% endif %}
+                                                    </li>
+                                                {% endfor %}
+                                            </ul>
+                                        </details>
+                                    {% endwith %}
+                                {% else %}
+                                    —
+                                {% endif %}
                             </td>
                         </tr>
                     {% endfor %}

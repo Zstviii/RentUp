@@ -81,6 +81,31 @@ class AuditJournalTests(TestCase):
         self.assertEqual(response.context["result_count"], 1)
         self.assertContains(response, "Обновлённая")
 
+    def test_activity_page_renders_only_changed_fields_in_plain_language(self):
+        update_client(
+            client_id=self.client_record.pk,
+            first_name="Елена",
+            last_name="Обновлённая",
+            phone="+70000000078",
+            document_type="TEST",
+            document_number="AUDIT-CLIENT-001",
+            driving_license_number="AUDIT-LIC-001",
+            driving_license_expires_on=timezone.localdate() + timedelta(days=730),
+        )
+
+        response = self.client.get(
+            reverse("audit:list"),
+            {"action": AuditEntry.Action.CLIENT_UPDATED},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Фамилия")
+        self.assertContains(response, "Журналова")
+        self.assertContains(response, "Обновлённая")
+        self.assertContains(response, "Телефон")
+        self.assertNotContains(response, "last_name")
+        self.assertNotContains(response, "first_name")
+
     def test_new_client_entry_is_persisted_without_optional_user(self):
         entry = AuditEntry.objects.get(action=AuditEntry.Action.CLIENT_CREATED)
 

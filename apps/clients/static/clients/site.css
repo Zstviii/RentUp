@@ -553,6 +553,38 @@ pre {
     font-size: 11px;
 }
 
+.audit-changes {
+    max-width: 320px;
+}
+
+.audit-changes summary {
+    color: var(--green-dark);
+    cursor: pointer;
+    line-height: 1.4;
+}
+
+.audit-change-count {
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.audit-changes ul {
+    display: grid;
+    gap: 7px;
+    margin: 8px 0 0;
+    padding-left: 18px;
+}
+
+.audit-changes li {
+    line-height: 1.4;
+}
+
+.audit-changes li strong {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+}
+
 .status-success {
     background: #e4f0e8;
     color: #1d644f;

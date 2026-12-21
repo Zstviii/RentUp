@@ -6,6 +6,7 @@ from apps.accounts.models import UserProfile
 from apps.accounts.permissions import role_required
 from apps.audit.forms import AuditFilterForm
 from apps.audit.models import AuditEntry
+from apps.audit.presentation import build_change_rows
 
 
 @require_GET
@@ -37,8 +38,16 @@ def activity_list(request):
         if filters["date_to"]:
             entries = entries.filter(created_at__date__lte=filters["date_to"])
 
+    result_count = entries.count()
+    entries = list(entries)
+    for entry in entries:
+        entry.change_rows = build_change_rows(
+            entry.previous_values,
+            entry.new_values,
+        )
+
     return render(
         request,
         "audit/activity_list.html",
-        {"form": form, "entries": entries, "result_count": entries.count()},
+        {"form": form, "entries": entries, "result_count": result_count},
     )
