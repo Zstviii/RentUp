@@ -174,6 +174,26 @@ class RentalAnalyticsTests(TestCase):
 
         self.assertEqual(report["completed_rentals"], 0)
         self.assertEqual(report["revenue"], Decimal("0.00"))
+        self.assertIsNone(report["average_revenue"])
+        self.assertIsNone(report["average_duration_hours"])
+
+    def test_dashboard_and_export_label_missing_averages_as_no_data(self):
+        parameters = {
+            "date_from": self.today.isoformat(),
+            "date_to": self.today.isoformat(),
+        }
+        dashboard = self.client.get(reverse("analytics:dashboard"), parameters)
+
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, "Нет данных", count=2)
+
+        export = self.client.get(reverse("analytics:export"), parameters)
+
+        self.assertEqual(export.status_code, 200)
+        self.assertEqual(
+            export.content.decode("utf-8-sig").count("Нет данных"),
+            2,
+        )
 
     def test_analytics_export_contains_selected_period_and_russian_headings(self):
         self._create_completed_rental(

@@ -45,9 +45,25 @@ def _aware_datetime(value):
 )
 def contract_list(request):
     form = ContractFilterForm(request.GET)
+    is_valid = form.is_valid()
     contracts = contracts_for_user(request.user)
-    if form.is_valid():
+    if is_valid:
         contracts = filter_contracts(form.cleaned_data, queryset=contracts)
+
+    advanced_filter_names = (
+        "starts_from",
+        "starts_to",
+        "amount_min",
+        "amount_max",
+        "sort_by",
+        "order",
+    )
+    advanced_filters_active = any(
+        form[name].errors
+        or form[name].value()
+        not in (None, "", form[name].field.initial)
+        for name in advanced_filter_names
+    )
 
     return render(
         request,
@@ -55,6 +71,7 @@ def contract_list(request):
         {
             "contracts": contracts,
             "form": form,
+            "advanced_filters_active": advanced_filters_active,
             "result_count": contracts.count(),
         },
     )

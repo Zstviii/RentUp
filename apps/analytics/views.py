@@ -67,8 +67,18 @@ def analytics_export(request):
         ("Договоры, начатые в периоде", analytics["started_contracts"]),
         ("Завершённые аренды", analytics["completed_rentals"]),
         ("Выручка", analytics["revenue"]),
-        ("Средняя выручка с аренды", analytics["average_revenue"]),
-        ("Средняя длительность, часы", analytics["average_duration_hours"]),
+        (
+            "Средняя выручка с аренды",
+            analytics["average_revenue"]
+            if analytics["has_average_revenue"]
+            else "Нет данных",
+        ),
+        (
+            "Средняя длительность, часы",
+            analytics["average_duration_hours"]
+            if analytics["has_average_duration"]
+            else "Нет данных",
+        ),
         ("Уникальные автомобили в аренде", analytics["unique_vehicles"]),
     ]
     report_rows = [("Сводка", label, value, "") for label, value in rows[1:]]

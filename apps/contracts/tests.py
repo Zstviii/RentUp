@@ -525,3 +525,23 @@ class RentalContractPersistenceTests(TestCase):
 
         self.assertContains(response, "По заданным условиям договоры не найдены")
         self.assertContains(response, "Найдено: 0")
+
+    def test_contract_list_compacts_advanced_filters_and_create_actions(self):
+        response = self.client.get(reverse("contracts:list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["advanced_filters_active"])
+        self.assertContains(response, "Дополнительные фильтры")
+        self.assertContains(response, "Новый договор")
+        self.assertContains(response, "Оформить договор", count=1)
+
+        filtered = self.client.get(
+            reverse("contracts:list"),
+            {"starts_from": self.start.date().isoformat()},
+        )
+
+        self.assertTrue(filtered.context["advanced_filters_active"])
+        self.assertContains(
+            filtered,
+            'class="advanced-filter-disclosure" open',
+        )

@@ -9,9 +9,6 @@
         <h1>Договоры</h1>
         <p class="muted">Бронирования, выдачи и возвраты автомобилей.</p>
     </div>
-    {% if user_role != "customer" %}
-        <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>
-    {% endif %}
 </section>
 
 <form class="filter-panel" method="get">
@@ -19,13 +16,29 @@
         <summary>Фильтры</summary>
         <div class="filter-grid">
             {% for field in form %}
+                {% if field.name == "q" or field.name == "status" or field.name == "vehicle_class" %}
                 <div class="form-field{% if field.errors %} field-invalid{% endif %}">
                     <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                     {{ field }}
                     {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
                 </div>
+                {% endif %}
             {% endfor %}
         </div>
+        <details class="advanced-filter-disclosure"{% if advanced_filters_active %} open{% endif %}>
+            <summary>Дополнительные фильтры</summary>
+            <div class="filter-grid">
+                {% for field in form %}
+                    {% if field.name == "starts_from" or field.name == "starts_to" or field.name == "amount_min" or field.name == "amount_max" or field.name == "sort_by" or field.name == "order" %}
+                    <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </details>
         <div class="form-actions filter-actions">
             <button class="button button-primary" type="submit">Применить фильтры</button>
             <a class="button button-reset" href="{% url 'contracts:list' %}">Сбросить</a>

@@ -53,12 +53,12 @@ def rental_analytics(*, date_from, date_to):
             Decimal("0.01")
         )
         if durations_seconds
-        else Decimal("0.00")
+        else None
     )
     average_revenue = (
         (revenue / return_count).quantize(Decimal("0.01"))
         if return_count
-        else Decimal("0.00")
+        else None
     )
 
     class_rows = list(
@@ -102,7 +102,9 @@ def rental_analytics(*, date_from, date_to):
         "completed_rentals": return_count,
         "revenue": revenue,
         "average_revenue": average_revenue,
+        "has_average_revenue": average_revenue is not None,
         "average_duration_hours": average_duration_hours,
+        "has_average_duration": average_duration_hours is not None,
         "unique_vehicles": returns.values("contract__vehicle_id").distinct().count(),
         "vehicle_classes": class_rows,
         "monthly_revenue": month_rows,

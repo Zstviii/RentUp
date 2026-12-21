@@ -15,10 +15,14 @@
     <article class="stat-card"><span>Всего</span><strong>{{ total_count }}</strong></article>
     <article class="stat-card"><span>Активны</span><strong>{{ active_count }}</strong></article>
     <article class="stat-card"><span>Заблокированы</span><strong>{{ blocked_count }}</strong></article>
-    {% for role, label, count in role_counts %}
-        <article class="stat-card"><span>{{ label }}</span><strong>{{ count }}</strong></article>
-    {% endfor %}
 </section>
+
+<div class="account-role-summary" role="group" aria-label="Распределение пользователей по ролям">
+    <span class="account-role-summary-label">По ролям:</span>
+    {% for role, label, count in role_counts %}
+        <span class="account-role-summary-item">{{ label }} <strong>{{ count }}</strong></span>
+    {% endfor %}
+</div>
 
 <form class="filter-panel" method="get">
     <details class="mobile-filter-disclosure" open>
