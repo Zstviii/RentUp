@@ -81,6 +81,22 @@ class AuditJournalTests(TestCase):
         self.assertEqual(response.context["result_count"], 1)
         self.assertContains(response, "Обновлённая")
 
+    def test_activity_page_renders_distinct_success_and_failure_results(self):
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.LOGIN_FAILURE,
+            object_type="user",
+            object_label="Неуспешная попытка входа",
+            result=AuditEntry.Result.FAILURE,
+        )
+
+        response = self.client.get(reverse("audit:list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="status-pill status-success"')
+        self.assertContains(response, 'class="status-pill status-failure"')
+        self.assertContains(response, "Успешно")
+        self.assertContains(response, "Ошибка")
+
     def test_activity_page_renders_only_changed_fields_in_plain_language(self):
         update_client(
             client_id=self.client_record.pk,

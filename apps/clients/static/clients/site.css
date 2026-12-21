@@ -684,12 +684,12 @@ pre {
     font-size: 12px;
 }
 
-.status-success {
+.status-pill.status-success {
     background: #e4f0e8;
     color: #1d644f;
 }
 
-.status-failure {
+.status-pill.status-failure {
     background: #f9e8e6;
     color: #963b35;
 }
