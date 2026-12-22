@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import re
+import unicodedata
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
@@ -9,6 +10,7 @@ from django.db import IntegrityError, connection, transaction
 
 from apps.fleet.models import Tariff, Vehicle
 from apps.fleet.presentation import VEHICLE_CLASS_LABELS
+from apps.fleet.services import create_vehicle, validate_vehicle_status
 from apps.imports.models import ImportBatch
 
 
@@ -28,6 +30,25 @@ REQUIRED_FIELDS = {
         "tariff_name",
     ),
 }
+
+_FORMATTING_CHARACTERS = re.compile(r"[\s\-\u2010-\u2015\u2212]+")
+
+
+def _normalize_vehicle_identifier(value):
+    normalized = unicodedata.normalize("NFKC", str(value)).casefold()
+    return _FORMATTING_CHARACTERS.sub("", normalized)
+
+
+def _existing_vehicle_identifiers():
+    registrations = set()
+    vins = set()
+    for registration_number, vin in Vehicle.objects.values_list(
+        "registration_number",
+        "vin",
+    ):
+        registrations.add(_normalize_vehicle_identifier(registration_number))
+        vins.add(_normalize_vehicle_identifier(vin))
+    return registrations, vins
 
 
 def parse_import_file(upload):
@@ -148,7 +169,11 @@ def validate_rows(entity, rows):
     valid = []
     rejected = []
     duplicates = []
-    seen = set()
+    if entity == "vehicle":
+        seen_registrations, seen_vins = set(), set()
+        existing_registrations, existing_vins = _existing_vehicle_identifiers()
+    else:
+        seen = set()
 
     for line_number, row in enumerate(rows, start=2):
         errors = []
@@ -175,7 +200,7 @@ def validate_rows(entity, rows):
                     "fuel_fee_per_percent": str(fuel_fee),
                     "is_active": is_active,
                 }
-                duplicate_key = ("tariff", name.casefold(), vehicle_class)
+                duplicate_key = (name.casefold(), vehicle_class)
                 exists = Tariff.objects.filter(name__iexact=name, vehicle_class=vehicle_class).exists()
             else:
                 registration_number = _clean_text(row, "registration_number")
@@ -186,11 +211,22 @@ def validate_rows(entity, rows):
                 tariff_name = _clean_text(row, "tariff_name")
                 if vehicle_class not in VEHICLE_CLASS_LABELS:
                     raise ValidationError("Недопустимый класс автомобиля.")
-                if len(vin) > 17:
+                normalized_registration = _normalize_vehicle_identifier(registration_number)
+                normalized_vin = _normalize_vehicle_identifier(vin)
+                if len(normalized_vin) > 17:
                     raise ValidationError("VIN не может быть длиннее 17 символов.")
-                tariff = Tariff.objects.filter(name__iexact=tariff_name, vehicle_class=vehicle_class).first()
-                if tariff is None:
+                tariffs = Tariff.objects.filter(
+                    name__iexact=tariff_name,
+                    vehicle_class=vehicle_class,
+                ).order_by("pk")[:2]
+                if not tariffs:
                     raise ValidationError("Связанный тариф не найден или имеет другой класс.")
+                if len(tariffs) > 1:
+                    raise ValidationError(
+                        "Связанный тариф неоднозначен: найдено несколько тарифов "
+                        "с таким названием и классом."
+                    )
+                tariff = tariffs[0]
                 mileage = _clean_integer(row, "mileage", default=0)
                 fuel_level = _clean_decimal(row, "fuel_level", default=Decimal("100.00"))
                 if fuel_level < 0 or fuel_level > 100:
@@ -206,6 +242,13 @@ def validate_rows(entity, rows):
                 }
                 if status_value not in status_map:
                     raise ValidationError("Недопустимый статус автомобиля.")
+                status = status_map[status_value]
+                candidate = Vehicle(
+                    vehicle_class=vehicle_class,
+                    tariff=tariff,
+                    status=status,
+                )
+                validate_vehicle_status(candidate, status)
                 cleaned = {
                     "registration_number": registration_number,
                     "vin": vin,
@@ -215,17 +258,8 @@ def validate_rows(entity, rows):
                     "tariff_name": tariff_name,
                     "mileage": mileage,
                     "fuel_level": str(fuel_level),
-                    "status": status_map[status_value],
+                    "status": status,
                 }
-                duplicate_key = (
-                    "vehicle",
-                    registration_number.casefold(),
-                    vin.casefold(),
-                )
-                exists = (
-                    Vehicle.objects.filter(registration_number__iexact=registration_number).exists()
-                    or Vehicle.objects.filter(vin__iexact=vin).exists()
-                )
         except ValidationError as error:
             rejected.append({
                 "line": line_number,
@@ -235,24 +269,61 @@ def validate_rows(entity, rows):
             })
             continue
 
-        if duplicate_key in seen:
-            duplicates.append({
-                "line": line_number,
-                "field": "дубликат",
-                "value": "",
-                "reason": "Дублирующая запись внутри файла.",
-            })
-            continue
-        seen.add(duplicate_key)
+        if entity == "tariff":
+            if duplicate_key in seen:
+                duplicates.append({
+                    "line": line_number,
+                    "field": "дубликат",
+                    "value": name,
+                    "reason": "Дублирующая запись тарифа внутри файла.",
+                })
+                continue
+            seen.add(duplicate_key)
+            if exists:
+                duplicates.append({
+                    "line": line_number,
+                    "field": "name",
+                    "value": name,
+                    "reason": (
+                        "Запись уже существует в базе данных: тариф с таким названием "
+                        "и классом."
+                    ),
+                })
+                continue
+        else:
+            repeated_registration = normalized_registration in seen_registrations
+            repeated_vin = normalized_vin in seen_vins
+            if repeated_registration or repeated_vin:
+                repeated_fields = []
+                if repeated_registration:
+                    repeated_fields.append("государственный номер")
+                if repeated_vin:
+                    repeated_fields.append("VIN")
+                duplicates.append({
+                    "line": line_number,
+                    "field": ", ".join(repeated_fields),
+                    "value": registration_number if repeated_registration else vin,
+                    "reason": f"Повтор {', '.join(repeated_fields)} внутри файла.",
+                })
+                continue
+            seen_registrations.add(normalized_registration)
+            seen_vins.add(normalized_vin)
 
-        if exists:
-            duplicates.append({
-                "line": line_number,
-                "field": "уникальное поле",
-                "value": "",
-                "reason": "Запись уже существует в базе данных.",
-            })
-            continue
+            existing_registration = normalized_registration in existing_registrations
+            existing_vin = normalized_vin in existing_vins
+            if existing_registration or existing_vin:
+                existing_fields = []
+                if existing_registration:
+                    existing_fields.append("государственный номер")
+                if existing_vin:
+                    existing_fields.append("VIN")
+                duplicates.append({
+                    "line": line_number,
+                    "field": ", ".join(existing_fields),
+                    "value": registration_number if existing_registration else vin,
+                    "reason": f"Совпадает {', '.join(existing_fields)} с записью в базе данных.",
+                })
+                continue
         cleaned["_line"] = line_number
         valid.append(cleaned)
 
@@ -290,6 +361,7 @@ def confirm_import(entity, valid_rows, *, file_hash, actor=None):
             for index, row in enumerate(valid_rows, start=1)
         ], rejected
 
+    existing_registrations, existing_vins = _existing_vehicle_identifiers()
     for index, row in enumerate(valid_rows, start=1):
         line_number = row.get("_line", index)
         try:
@@ -315,15 +387,21 @@ def confirm_import(entity, valid_rows, *, file_hash, actor=None):
                     )
                     created.append(tariff)
                 else:
+                    normalized_registration = _normalize_vehicle_identifier(
+                        row["registration_number"]
+                    )
+                    normalized_vin = _normalize_vehicle_identifier(row["vin"])
                     if (
-                        Vehicle.objects.filter(
-                            registration_number__iexact=row["registration_number"]
-                        ).exists()
-                        or Vehicle.objects.filter(vin__iexact=row["vin"]).exists()
+                        normalized_registration in existing_registrations
+                        or normalized_vin in existing_vins
                     ):
                         skipped.append({
                             "line": line_number,
-                            "reason": "Запись уже существует.",
+                            "reason": (
+                                "Государственный номер уже существует."
+                                if normalized_registration in existing_registrations
+                                else "VIN уже существует."
+                            ),
                         })
                         continue
                     tariff = Tariff.objects.filter(
@@ -336,19 +414,20 @@ def confirm_import(entity, valid_rows, *, file_hash, actor=None):
                             "reason": "Связанный тариф не найден.",
                         })
                         continue
-                    vehicle = Vehicle(
+                    vehicle = create_vehicle(
                         registration_number=row["registration_number"],
                         vin=row["vin"],
                         make=row["make"],
                         model=row["model"],
                         vehicle_class=row["vehicle_class"],
-                        tariff=tariff,
+                        tariff_id=tariff.pk,
                         mileage=row["mileage"],
                         fuel_level=Decimal(row["fuel_level"]),
                         status=row["status"],
                     )
-                    vehicle.save()
                     created.append(vehicle)
+                    existing_registrations.add(normalized_registration)
+                    existing_vins.add(normalized_vin)
         except (ValidationError, IntegrityError) as error:
             rejected.append({
                 "line": line_number,

@@ -32,14 +32,17 @@ def _get_vehicle_or_raise(vehicle_id, *, lock=False):
         ) from None
 
 
-def _get_tariff_or_raise(tariff_id):
+def _get_tariff_or_raise(tariff_id, *, lock=False):
+    tariffs = Tariff.objects.all()
+    if lock:
+        tariffs = tariffs.select_for_update()
     try:
-        return Tariff.objects.get(pk=tariff_id)
+        return tariffs.get(pk=tariff_id)
     except Tariff.DoesNotExist:
         raise Tariff.DoesNotExist(f"Тариф с id={tariff_id} не найден.") from None
 
 
-def _validate_vehicle_status(vehicle, status):
+def validate_vehicle_status(vehicle, status):
     valid_statuses = {value for value, _ in Vehicle.Status.choices}
     if not isinstance(status, str) or status not in valid_statuses:
         raise ValueError(f"Неизвестное состояние автомобиля: {status}")
@@ -82,6 +85,7 @@ def create_tariff(
     )
 
 
+@transaction.atomic
 def create_vehicle(
     *,
     registration_number,
@@ -97,7 +101,7 @@ def create_vehicle(
     if type(tariff_id) is not int or tariff_id <= 0:
         raise ValueError("Укажите корректный id тарифа.")
 
-    tariff = _get_tariff_or_raise(tariff_id)
+    tariff = _get_tariff_or_raise(tariff_id, lock=True)
     vehicle = Vehicle(
         registration_number=_required_text(
             registration_number,
@@ -115,7 +119,7 @@ def create_vehicle(
         fuel_level=fuel_level,
         status=status,
     )
-    _validate_vehicle_status(vehicle, status)
+    validate_vehicle_status(vehicle, status)
     vehicle.save()
     return vehicle
 
@@ -199,7 +203,7 @@ def update_vehicle(
         vehicle.fuel_level = fuel_level
         vehicle.status = status
 
-        _validate_vehicle_status(vehicle, status)
+        validate_vehicle_status(vehicle, status)
         vehicle.save()
 
     return vehicle
@@ -208,7 +212,7 @@ def update_vehicle(
 def set_vehicle_status(*, vehicle_id, status):
     with transaction.atomic():
         vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
-        _validate_vehicle_status(vehicle, status)
+        validate_vehicle_status(vehicle, status)
         vehicle.status = status
         vehicle.save(update_fields=["status"])
     return vehicle

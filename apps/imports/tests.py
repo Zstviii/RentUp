@@ -13,6 +13,7 @@ from django.urls import reverse
 from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
 from apps.fleet.models import Tariff, Vehicle
+from apps.fleet.services import create_vehicle
 from apps.imports.models import ImportBatch
 from apps.imports.services import confirm_import, parse_import_file, validate_rows
 
@@ -284,6 +285,147 @@ class ImportInterfaceTests(TestCase):
         preview = self.client.get(reverse("imports:preview"))
         self.assertContains(preview, "другой класс")
         self.assertFalse(Vehicle.objects.filter(vin="TEST0000000000100").exists())
+
+    def test_vehicle_preview_rejects_ready_status_with_inactive_tariff(self):
+        tariff = Tariff.objects.create(
+            name="Неактивный тариф",
+            vehicle_class="economy",
+            daily_rate="3500.00",
+            hourly_rate="150.00",
+            is_active=False,
+        )
+        content = (
+            "registration_number,vin,make,model,vehicle_class,tariff_name,mileage,fuel_level,status\n"
+            "А300АА43,TEST0000000000401,Тест,Готовый,economy,"
+            f"{tariff.name},100,80,ready\n"
+        )
+
+        response = self.upload(content, name="vehicles.csv", entity="vehicle")
+
+        self.assertRedirects(response, reverse("imports:preview"))
+        preview = self.client.get(reverse("imports:preview"))
+        self.assertContains(preview, "активным тарифом")
+        self.assertEqual(self.client.session["rentup_import_preview"]["valid"], [])
+        self.assertFalse(Vehicle.objects.filter(vin="TEST0000000000401").exists())
+
+        rows = [{
+            "_line": 2,
+            "registration_number": "А300АА43",
+            "vin": "TEST0000000000401",
+            "make": "Тест",
+            "model": "Готовый",
+            "vehicle_class": "economy",
+            "tariff_name": tariff.name,
+            "mileage": 100,
+            "fuel_level": "80.00",
+            "status": Vehicle.Status.READY,
+        }]
+        created, skipped, rejected = confirm_import(
+            "vehicle",
+            rows,
+            file_hash=sha256(b"bypass-inactive-tariff").hexdigest(),
+            actor=self.admin,
+        )
+        self.assertEqual(created, [])
+        self.assertEqual(skipped, [])
+        self.assertIn("активным тарифом", rejected[0]["reason"])
+        self.assertFalse(Vehicle.objects.filter(vin="TEST0000000000401").exists())
+
+    def test_vehicle_import_allows_maintenance_status_with_inactive_tariff(self):
+        tariff = Tariff.objects.create(
+            name="Неактивный тариф обслуживания",
+            vehicle_class="economy",
+            daily_rate="3500.00",
+            hourly_rate="150.00",
+            is_active=False,
+        )
+        content = (
+            "registration_number,vin,make,model,vehicle_class,tariff_name,mileage,fuel_level,status\n"
+            f"А301АА43,TEST0000000000402,Тест,В ремонте,economy,{tariff.name},100,80,maintenance\n"
+        )
+
+        response = self.upload(content, name="vehicles.csv", entity="vehicle")
+
+        self.assertRedirects(response, reverse("imports:preview"))
+        preview = self.client.get(reverse("imports:preview"))
+        self.assertEqual(
+            len(self.client.session["rentup_import_preview"]["valid"]),
+            1,
+        )
+        preview_data = self.client.session["rentup_import_preview"]
+        confirm = self.client.post(
+            reverse("imports:confirm"),
+            {"file_hash": preview_data["file_hash"]},
+        )
+        self.assertRedirects(confirm, reverse("imports:preview"))
+        self.assertTrue(
+            Vehicle.objects.filter(
+                vin="TEST0000000000402",
+                status=Vehicle.Status.MAINTENANCE,
+            ).exists()
+        )
+
+    def test_vehicle_file_duplicates_are_detected_by_registration_and_vin(self):
+        tariff = Tariff.objects.create(
+            name="Тариф нормализации дублей",
+            vehicle_class="economy",
+            daily_rate="3500.00",
+            hourly_rate="150.00",
+        )
+        content = (
+            "registration_number,vin,make,model,vehicle_class,tariff_name,mileage,fuel_level,status\n"
+            f"А400АА43,TEST0000000000403,Тест,Первый,economy,{tariff.name},100,80,maintenance\n"
+            f"а 400-аА43,TEST0000000000404,Тест,Повтор номера,economy,{tariff.name},100,80,maintenance\n"
+            f"А401АА43,test-0000000000403,Тест,Повтор VIN,economy,{tariff.name},100,80,maintenance\n"
+        )
+
+        response = self.upload(content, name="vehicles.csv", entity="vehicle")
+
+        self.assertRedirects(response, reverse("imports:preview"))
+        preview = self.client.get(reverse("imports:preview"))
+        session_preview = self.client.session["rentup_import_preview"]
+        self.assertEqual(len(session_preview["valid"]), 1)
+        self.assertEqual(len(session_preview["duplicates"]), 2)
+        self.assertEqual(
+            [duplicate["line"] for duplicate in session_preview["duplicates"]],
+            [3, 4],
+        )
+        self.assertIn("государственный номер", session_preview["duplicates"][0]["field"])
+        self.assertIn("VIN", session_preview["duplicates"][1]["field"])
+        self.assertContains(preview, "Повтор")
+
+    def test_vehicle_database_duplicates_are_normalized_independently(self):
+        tariff = Tariff.objects.create(
+            name="Тариф проверки базы",
+            vehicle_class="economy",
+            daily_rate="3500.00",
+            hourly_rate="150.00",
+        )
+        create_vehicle(
+            registration_number="А302АА43",
+            vin="TEST0000000000405",
+            make="Тест",
+            model="В базе",
+            vehicle_class="economy",
+            tariff_id=tariff.pk,
+            status=Vehicle.Status.MAINTENANCE,
+        )
+        content = (
+            "registration_number,vin,make,model,vehicle_class,tariff_name,mileage,fuel_level,status\n"
+            f"а 302-аА43,TEST0000000000406,Тест,Повтор номера,economy,{tariff.name},100,80,maintenance\n"
+            f"А303АА43,test-0000000000405,Тест,Повтор VIN,economy,{tariff.name},100,80,maintenance\n"
+        )
+
+        response = self.upload(content, name="vehicles.csv", entity="vehicle")
+
+        self.assertRedirects(response, reverse("imports:preview"))
+        preview = self.client.get(reverse("imports:preview"))
+        session_preview = self.client.session["rentup_import_preview"]
+        self.assertEqual(session_preview["valid"], [])
+        self.assertEqual(len(session_preview["duplicates"]), 2)
+        self.assertIn("государственный номер", session_preview["duplicates"][0]["field"])
+        self.assertIn("VIN", session_preview["duplicates"][1]["field"])
+        self.assertContains(preview, "Совпадает")
 
     def test_customer_cannot_open_import_interface(self):
         self.client.force_login(self.customer)
