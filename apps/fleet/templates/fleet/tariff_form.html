@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}{% if creating %}Новый тариф{% else %}Тариф {{ tariff.name }}{% endif %} — RentUp{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs"><a href="{% url 'fleet:tariff_list' %}">Тарифы</a><span>/</span><span>{% if creating %}Новый тариф{% else %}{{ tariff.name }}{% endif %}</span></div>
+<section class="page-heading"><div><p class="eyebrow">Тариф</p><h1>{% if creating %}Новый тариф{% else %}Редактирование{% endif %}</h1></div></section>
+<section class="panel">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="notice notice-error">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+        <div class="form-grid">
+            {% for field in form %}
+                <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+                    {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="form-actions"><button class="button button-primary" type="submit">{% if creating %}Создать{% else %}Сохранить{% endif %}</button></div>
+    </form>
+    {% if not creating %}
+        <form method="post" action="{% url 'fleet:tariff_delete' tariff.pk %}" onsubmit="return confirm('Удалить тариф {{ tariff.name }}?');">
+            {% csrf_token %}
+            <button class="button button-danger" type="submit">Удалить тариф</button>
+        </form>
+    {% endif %}
+</section>
+{% endblock %}

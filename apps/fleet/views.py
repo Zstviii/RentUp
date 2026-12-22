@@ -6,11 +6,14 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.accounts.models import UserProfile
 from apps.accounts.permissions import role_required
-from apps.fleet.forms import VehicleForm
-from apps.fleet.models import Vehicle
+from apps.fleet.forms import TariffForm, VehicleForm
+from apps.fleet.models import Tariff, Vehicle
 from apps.fleet.services import (
+    create_tariff,
     create_vehicle,
+    delete_tariff,
     delete_vehicle,
+    update_tariff,
     update_vehicle,
 )
 
@@ -129,3 +132,95 @@ def vehicle_delete(request, vehicle_id):
         messages.success(request, "Автомобиль удалён.")
         return redirect("fleet:list")
     return redirect("fleet:detail", vehicle_id=vehicle.pk)
+
+
+@require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def tariff_list(request):
+    tariffs = Tariff.objects.all().order_by("vehicle_class", "name")
+    return render(request, "fleet/tariff_list.html", {"tariffs": tariffs})
+
+
+@require_http_methods(["GET", "POST"])
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def tariff_create(request):
+    form = TariffForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            tariff = create_tariff(
+                name=data["name"],
+                vehicle_class=data["vehicle_class"],
+                daily_rate=data["daily_rate"],
+                hourly_rate=data["hourly_rate"],
+                late_fee_per_hour=data["late_fee_per_hour"],
+                fuel_fee_per_percent=data["fuel_fee_per_percent"],
+            )
+        except (ValidationError, ValueError, IntegrityError) as error:
+            messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+        else:
+            tariff.is_active = data["is_active"]
+            tariff.save(update_fields=("is_active",))
+            messages.success(request, "Тариф создан.")
+            return redirect("fleet:tariff_detail", tariff_id=tariff.pk)
+    return render(request, "fleet/tariff_form.html", {"form": form, "creating": True})
+
+
+@require_http_methods(["GET", "POST"])
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def tariff_detail(request, tariff_id):
+    tariff = get_object_or_404(Tariff, pk=tariff_id)
+    form = TariffForm(request.POST or None, instance=tariff)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            update_tariff(
+                tariff_id=tariff.pk,
+                name=data["name"],
+                vehicle_class=data["vehicle_class"],
+                daily_rate=data["daily_rate"],
+                hourly_rate=data["hourly_rate"],
+                late_fee_per_hour=data["late_fee_per_hour"],
+                fuel_fee_per_percent=data["fuel_fee_per_percent"],
+                is_active=data["is_active"],
+            )
+        except (ValidationError, ValueError, IntegrityError) as error:
+            messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+        else:
+            messages.success(request, "Тариф обновлён.")
+            return redirect("fleet:tariff_detail", tariff_id=tariff.pk)
+    return render(
+        request,
+        "fleet/tariff_form.html",
+        {"form": form, "tariff": tariff, "creating": False},
+    )
+
+
+@require_POST
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def tariff_delete(request, tariff_id):
+    tariff = get_object_or_404(Tariff, pk=tariff_id)
+    try:
+        delete_tariff(tariff_id=tariff.pk)
+    except (ValidationError, ValueError, IntegrityError) as error:
+        messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+    else:
+        messages.success(request, "Тариф удалён.")
+        return redirect("fleet:tariff_list")
+    return redirect("fleet:tariff_detail", tariff_id=tariff.pk)

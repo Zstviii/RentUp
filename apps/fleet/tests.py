@@ -246,3 +246,68 @@ class FleetInterfaceTests(TestCase):
         )
         self.assertRedirects(delete_response, reverse("fleet:list"))
         self.assertFalse(Vehicle.objects.filter(pk=vehicle.pk).exists())
+
+    def test_tariff_create_update_and_delete_interface(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("fleet:tariff_create"),
+            {
+                "name": "Новый эконом",
+                "vehicle_class": "economy",
+                "daily_rate": "3200.00",
+                "hourly_rate": "130.00",
+                "late_fee_per_hour": "300.00",
+                "fuel_fee_per_percent": "50.00",
+                "is_active": "on",
+            },
+        )
+        tariff = Tariff.objects.get(name="Новый эконом")
+        self.assertRedirects(
+            response,
+            reverse("fleet:tariff_detail", args=(tariff.pk,)),
+        )
+
+        update = self.client.post(
+            reverse("fleet:tariff_detail", args=(tariff.pk,)),
+            {
+                "name": "Эконом обновлён",
+                "vehicle_class": "economy",
+                "daily_rate": "3300.00",
+                "hourly_rate": "140.00",
+                "late_fee_per_hour": "320.00",
+                "fuel_fee_per_percent": "55.00",
+                "is_active": "on",
+            },
+        )
+        tariff.refresh_from_db()
+        self.assertEqual(update.status_code, 302)
+        self.assertEqual(tariff.name, "Эконом обновлён")
+        self.assertEqual(tariff.daily_rate, Decimal("3300.00"))
+
+        delete = self.client.post(
+            reverse("fleet:tariff_delete", args=(tariff.pk,))
+        )
+        self.assertRedirects(delete, reverse("fleet:tariff_list"))
+        self.assertFalse(Tariff.objects.filter(pk=tariff.pk).exists())
+
+    def test_tariff_protected_when_used_by_vehicle(self):
+        vehicle = create_vehicle(
+            registration_number="А125БВ43",
+            vin="TEST0000000000013",
+            make="Лада",
+            model="Ларгус",
+            vehicle_class="economy",
+            tariff_id=self.tariff.pk,
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("fleet:tariff_delete", args=(self.tariff.pk,))
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Tariff.objects.filter(pk=self.tariff.pk).exists())
+        self.assertTrue(Vehicle.objects.filter(pk=vehicle.pk).exists())
+
+    def test_customer_cannot_manage_tariffs(self):
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse("fleet:tariff_list"))
+        self.assertEqual(response.status_code, 302)
