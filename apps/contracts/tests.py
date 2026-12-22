@@ -1,11 +1,17 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from types import SimpleNamespace
+from unittest import skipUnless
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, close_old_connections, connection, transaction
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -500,7 +506,6 @@ class RentalContractPersistenceTests(TestCase):
                 mileage_at_issue=1000,
                 fuel_level_at_issue=Decimal("80.00"),
             )
-
     def test_return_at_issue_time_is_rejected_without_partial_writes(self):
         contract = create_rental_contract(
             customer_id=self.customer.pk,
@@ -767,4 +772,98 @@ class RentalContractPersistenceTests(TestCase):
         self.assertContains(
             filtered,
             'class="advanced-filter-disclosure" open',
+        )
+
+
+@skipUnless(connection.vendor == "postgresql", "This test requires PostgreSQL.")
+class ConcurrentRentalCreationTests(TransactionTestCase):
+    def setUp(self):
+        self.start = timezone.now().replace(microsecond=0) + timedelta(days=30)
+        self.end = self.start + timedelta(days=1)
+        self.tariff = Tariff.objects.create(
+            name="Конкурентный тариф",
+            vehicle_class="economy",
+            daily_rate=Decimal("3500.00"),
+            hourly_rate=Decimal("150.00"),
+        )
+        self.vehicle = Vehicle.objects.create(
+            registration_number="К001КК43",
+            vin="CONCURVEHICLE0001",
+            make="Тест",
+            model="Автомобиль",
+            vehicle_class="economy",
+            tariff=self.tariff,
+        )
+        self.customers = []
+        for index in range(2):
+            customer = get_user_model().objects.create_user(
+                username=f"concurrent-customer-{index}",
+                password="Test-Password-Only-2026!",
+            )
+            customer.profile.role = UserProfile.Role.CUSTOMER
+            customer.profile.verification_status = (
+                UserProfile.VerificationStatus.APPROVED
+            )
+            customer.profile.driving_license_valid_from = (
+                timezone.localdate() - timedelta(days=365)
+            )
+            customer.profile.driving_license_expires_on = (
+                timezone.localtime(self.end).date() + timedelta(days=1)
+            )
+            customer.profile.save(
+                update_fields=(
+                    "role",
+                    "verification_status",
+                    "driving_license_valid_from",
+                    "driving_license_expires_on",
+                )
+            )
+            self.customers.append(customer)
+
+    def test_simultaneous_requests_create_only_one_rental_for_vehicle(self):
+        barrier = Barrier(2)
+        original_atomic = transaction.atomic
+
+        def synchronized_atomic(*args, **kwargs):
+            barrier.wait(timeout=15)
+            return original_atomic(*args, **kwargs)
+
+        def request_rental(customer_id):
+            close_old_connections()
+            try:
+                try:
+                    create_rental_contract(
+                        customer_id=customer_id,
+                        vehicle_id=self.vehicle.pk,
+                        starts_at=self.start,
+                        ends_at=self.end,
+                    )
+                except (ValidationError, IntegrityError):
+                    return "rejected"
+                return "created"
+            finally:
+                close_old_connections()
+
+        with patch(
+            "apps.contracts.services.transaction",
+            SimpleNamespace(atomic=synchronized_atomic),
+        ):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                results = list(
+                    executor.map(
+                        request_rental,
+                        [customer.pk for customer in self.customers],
+                    )
+                )
+
+        self.assertCountEqual(results, ["created", "rejected"])
+        self.assertEqual(
+            RentalContract.objects.filter(
+                vehicle=self.vehicle,
+                status__in=(
+                    RentalContract.Status.CONFIRMED,
+                    RentalContract.Status.IN_RENT,
+                ),
+            ).count(),
+            1,
         )
