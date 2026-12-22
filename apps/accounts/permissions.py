@@ -14,6 +14,8 @@ User = get_user_model()
 def role_for(user):
     if not getattr(user, "is_authenticated", False):
         return None
+    if getattr(user, "is_superuser", False):
+        return UserProfile.Role.ADMINISTRATOR
     profile, _ = UserProfile.objects.get_or_create(user=user)
     return profile.role
 

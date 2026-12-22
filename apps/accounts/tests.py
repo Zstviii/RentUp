@@ -803,6 +803,15 @@ class RoleAndDataAccessTests(TestCase):
         self.employee.profile.refresh_from_db()
         self.assertEqual(self.employee.profile.role, UserProfile.Role.EMPLOYEE)
 
+    def test_superuser_has_administrator_role_even_with_stale_profile(self):
+        self.admin.profile.role = UserProfile.Role.CUSTOMER
+        self.admin.profile.save(update_fields=("role",))
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("accounts:admin_users"))
+
+        self.assertEqual(response.status_code, 200)
+
     def test_admin_can_create_an_employee_account(self):
         self.client.force_login(self.admin)
 
