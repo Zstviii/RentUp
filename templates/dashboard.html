@@ -9,7 +9,9 @@
         <h1>Аренда автомобилей</h1>
         <p class="muted">Клиенты, автопарк и договоры в одном месте.</p>
     </div>
-    <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить аренду</a>
+    {% if user_role == 'administrator' or user_role == 'manager' or user_role == 'employee' %}
+        <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить аренду</a>
+    {% endif %}
 </section>
 
 <section class="stats-grid dashboard-stats" aria-label="Сводка">

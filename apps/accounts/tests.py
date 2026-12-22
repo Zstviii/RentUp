@@ -60,6 +60,64 @@ def make_customer_account(*, label, user=None, verification_status=None):
     return user
 
 
+class DashboardActionVisibilityTests(TestCase):
+    def make_approved_customer(self, username):
+        return make_customer_account(
+            label=1,
+            user=make_user(username, UserProfile.Role.CUSTOMER),
+        )
+
+    def test_customer_does_not_see_contract_creation_action(self):
+        customer = self.make_approved_customer("dashboard-customer")
+        self.client.force_login(customer)
+
+        response = self.client.get(reverse("home"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Оформить аренду")
+        self.assertNotContains(
+            response,
+            f'href="{reverse("contracts:create")}"',
+        )
+        self.assertContains(response, "Посмотреть договоры")
+
+    def test_staff_roles_keep_contract_creation_action(self):
+        for role in (
+            UserProfile.Role.ADMINISTRATOR,
+            UserProfile.Role.MANAGER,
+            UserProfile.Role.EMPLOYEE,
+        ):
+            with self.subTest(role=role):
+                user = make_user(f"dashboard-{role}", role)
+                self.client.force_login(user)
+
+                response = self.client.get(reverse("home"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Оформить аренду")
+                self.assertContains(
+                    response,
+                    f'href="{reverse("contracts:create")}"',
+                )
+                self.assertContains(response, "Новый договор")
+
+    def test_customer_direct_contract_creation_route_remains_forbidden(self):
+        customer = self.make_approved_customer("dashboard-direct-customer")
+        self.client.force_login(customer)
+
+        response = self.client.get(reverse("contracts:create"))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_dashboard_contract_navigation_remains_available(self):
+        customer = self.make_approved_customer("dashboard-navigation-customer")
+        self.client.force_login(customer)
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, f'href="{reverse("contracts:list")}"')
+
+
 class AccountAuthenticationTests(TestCase):
     def test_registration_phone_is_prefilled_with_country_code(self):
         response = self.client.get(reverse("accounts:register"))
