@@ -117,6 +117,37 @@ class DashboardActionVisibilityTests(TestCase):
 
         self.assertContains(response, f'href="{reverse("contracts:list")}"')
 
+    def test_import_navigation_is_available_only_to_permitted_roles(self):
+        for role in (
+            UserProfile.Role.ADMINISTRATOR,
+            UserProfile.Role.MANAGER,
+            UserProfile.Role.EMPLOYEE,
+        ):
+            with self.subTest(role=role):
+                user = make_user(f"import-navigation-{role}", role)
+                self.client.force_login(user)
+
+                response = self.client.get(reverse("home"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Импорт данных")
+                self.assertContains(
+                    response,
+                    f'href="{reverse("imports:upload")}"',
+                )
+
+        customer = self.make_approved_customer("import-navigation-customer")
+        self.client.force_login(customer)
+
+        response = self.client.get(reverse("home"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Импорт данных")
+        self.assertNotContains(
+            response,
+            f'href="{reverse("imports:upload")}"',
+        )
+
 
 class AccountAuthenticationTests(TestCase):
     def test_registration_phone_is_prefilled_with_country_code(self):

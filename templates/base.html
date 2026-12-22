@@ -82,6 +82,9 @@
                                    {% if current_namespace == 'fleet' %}aria-current="page"{% endif %}>Автопарк</a>
                                 <a href="{% url 'fleet:tariff_list' %}"
                                    class="{% if request.resolver_match.url_name == 'tariff_list' or request.resolver_match.url_name == 'tariff_create' or request.resolver_match.url_name == 'tariff_detail' %}nav-current{% endif %}">Тарифы</a>
+                                <a href="{% url 'imports:upload' %}"
+                                   class="{% if current_namespace == 'imports' %}nav-current{% endif %}"
+                                   {% if current_namespace == 'imports' %}aria-current="page"{% endif %}>Импорт данных</a>
                             {% endif %}
                             {% if user_role == "administrator" or user_role == "manager" %}
                                 <a href="{% url 'analytics:dashboard' %}"

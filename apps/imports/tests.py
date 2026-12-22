@@ -46,6 +46,23 @@ class ImportInterfaceTests(TestCase):
         )
         self.client.force_login(self.admin)
 
+    def test_manager_and_employee_can_open_import_interface(self):
+        User = get_user_model()
+        for role in (UserProfile.Role.MANAGER, UserProfile.Role.EMPLOYEE):
+            with self.subTest(role=role):
+                user = User.objects.create_user(
+                    username=f"import-{role}",
+                    password="Test-Password-Only-2026!",
+                )
+                user.profile.role = role
+                user.profile.save(update_fields=("role",))
+                self.client.force_login(user)
+
+                response = self.client.get(reverse("imports:upload"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Импорт данных")
+
     def upload(self, content, *, name="import.csv", entity="tariff"):
         content_type = {
             "csv": "text/csv",
