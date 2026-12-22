@@ -230,6 +230,25 @@ def tariff_delete(request, tariff_id):
     return redirect("fleet:tariff_detail", tariff_id=tariff.pk)
 
 
+def _bulk_ids(request, field_name):
+    values = request.POST.getlist(field_name)
+    if any(not value.strip().isdigit() for value in values):
+        raise ValueError("Список объектов содержит некорректный идентификатор.")
+    return [int(value) for value in values]
+
+
+def _record_bulk_failure(request, *, action, object_type, object_label, reason, values=None):
+    record_action(
+        action=action,
+        object_type=object_type,
+        object_label=object_label,
+        result=AuditEntry.Result.FAILURE,
+        message=reason,
+        actor=request.user,
+        new_values=values or {},
+    )
+
+
 @require_POST
 @role_required(
     UserProfile.Role.ADMINISTRATOR,
@@ -237,11 +256,34 @@ def tariff_delete(request, tariff_id):
     UserProfile.Role.EMPLOYEE,
 )
 def bulk_vehicle_status(request):
-    vehicle_ids = [int(value) for value in request.POST.getlist("vehicle_ids") if value.isdigit()]
+    action = AuditEntry.Action.BULK_VEHICLE_STATUS
+    object_label = "Массовое изменение состояния автомобилей"
+    try:
+        vehicle_ids = _bulk_ids(request, "vehicle_ids")
+    except ValueError as error:
+        _record_bulk_failure(
+            request,
+            action=action,
+            object_type="vehicle",
+            object_label=object_label,
+            reason=str(error),
+        )
+        messages.error(request, str(error))
+        return redirect("fleet:list")
+
     status = request.POST.get("status", "")
     confirmed = request.POST.get("confirmed") == "yes"
     if not confirmed:
-        messages.error(request, "Подтвердите выполнение массовой операции.")
+        reason = "Подтвердите выполнение массовой операции."
+        _record_bulk_failure(
+            request,
+            action=action,
+            object_type="vehicle",
+            object_label=object_label,
+            reason=reason,
+            values={"status": status, "selected": len(vehicle_ids)},
+        )
+        messages.error(request, reason)
         return redirect("fleet:list")
     try:
         success, rejected = bulk_set_vehicle_status(
@@ -249,13 +291,28 @@ def bulk_vehicle_status(request):
             status=status,
         )
     except (ValueError, ValidationError) as error:
-        messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+        reason = "; ".join(error.messages) if hasattr(error, "messages") else str(error)
+        _record_bulk_failure(
+            request,
+            action=action,
+            object_type="vehicle",
+            object_label=object_label,
+            reason=reason,
+            values={"status": status, "selected": len(vehicle_ids)},
+        )
+        messages.error(request, reason)
         return redirect("fleet:list")
 
     record_action(
-        action=AuditEntry.Action.BULK_VEHICLE_STATUS,
+        action=action,
         object_type="vehicle",
-        object_label="Массовое изменение состояния автомобилей",
+        object_label=object_label,
+        result=(
+            AuditEntry.Result.FAILURE
+            if rejected
+            else AuditEntry.Result.SUCCESS
+        ),
+        message=f"Отклонено объектов: {len(rejected)}." if rejected else "",
         actor=request.user,
         new_values={
             "status": status,
@@ -286,11 +343,47 @@ def bulk_vehicle_status(request):
     UserProfile.Role.EMPLOYEE,
 )
 def bulk_tariff_status(request):
-    tariff_ids = [int(value) for value in request.POST.getlist("tariff_ids") if value.isdigit()]
-    is_active = request.POST.get("is_active") == "true"
+    action = AuditEntry.Action.BULK_TARIFF_STATUS
+    object_label = "Массовое изменение активности тарифов"
+    try:
+        tariff_ids = _bulk_ids(request, "tariff_ids")
+    except ValueError as error:
+        _record_bulk_failure(
+            request,
+            action=action,
+            object_type="tariff",
+            object_label=object_label,
+            reason=str(error),
+        )
+        messages.error(request, str(error))
+        return redirect("fleet:tariff_list")
+
+    raw_is_active = request.POST.get("is_active", "").strip().casefold()
+    if raw_is_active not in ("true", "false"):
+        reason = "Выберите допустимое значение активности тарифа: true или false."
+        _record_bulk_failure(
+            request,
+            action=action,
+            object_type="tariff",
+            object_label=object_label,
+            reason=reason,
+            values={"is_active": request.POST.get("is_active", ""), "selected": len(tariff_ids)},
+        )
+        messages.error(request, reason)
+        return redirect("fleet:tariff_list")
+    is_active = raw_is_active == "true"
     confirmed = request.POST.get("confirmed") == "yes"
     if not confirmed:
-        messages.error(request, "Подтвердите выполнение массовой операции.")
+        reason = "Подтвердите выполнение массовой операции."
+        _record_bulk_failure(
+            request,
+            action=action,
+            object_type="tariff",
+            object_label=object_label,
+            reason=reason,
+            values={"is_active": is_active, "selected": len(tariff_ids)},
+        )
+        messages.error(request, reason)
         return redirect("fleet:tariff_list")
     try:
         success, rejected = bulk_set_tariff_status(
@@ -298,13 +391,28 @@ def bulk_tariff_status(request):
             is_active=is_active,
         )
     except (ValueError, ValidationError) as error:
-        messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+        reason = "; ".join(error.messages) if hasattr(error, "messages") else str(error)
+        _record_bulk_failure(
+            request,
+            action=action,
+            object_type="tariff",
+            object_label=object_label,
+            reason=reason,
+            values={"is_active": is_active, "selected": len(tariff_ids)},
+        )
+        messages.error(request, reason)
         return redirect("fleet:tariff_list")
 
     record_action(
-        action=AuditEntry.Action.BULK_TARIFF_STATUS,
+        action=action,
         object_type="tariff",
-        object_label="Массовое изменение активности тарифов",
+        object_label=object_label,
+        result=(
+            AuditEntry.Result.FAILURE
+            if rejected
+            else AuditEntry.Result.SUCCESS
+        ),
+        message=f"Отклонено объектов: {len(rejected)}." if rejected else "",
         actor=request.user,
         new_values={
             "is_active": is_active,
