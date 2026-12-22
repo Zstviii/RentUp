@@ -117,6 +117,49 @@ class DashboardActionVisibilityTests(TestCase):
 
         self.assertContains(response, f'href="{reverse("contracts:list")}"')
 
+    def test_customers_do_not_see_vehicle_card_and_cannot_open_fleet(self):
+        for label in (1, 2):
+            with self.subTest(customer_label=label):
+                customer = make_customer_account(
+                    label=label,
+                    user=make_user(
+                        f"dashboard-vehicle-customer-{label}",
+                        UserProfile.Role.CUSTOMER,
+                    ),
+                )
+                self.client.force_login(customer)
+
+                response = self.client.get(reverse("home"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, "Автомобили")
+                self.assertNotContains(response, f'href="{reverse("fleet:list")}"')
+
+                fleet_response = self.client.get(reverse("fleet:list"))
+                self.assertEqual(fleet_response.status_code, 403)
+
+    def test_staff_roles_keep_vehicle_card_and_fleet_route(self):
+        for role in (
+            UserProfile.Role.ADMINISTRATOR,
+            UserProfile.Role.MANAGER,
+            UserProfile.Role.EMPLOYEE,
+        ):
+            with self.subTest(role=role):
+                user = make_user(f"dashboard-vehicle-{role}", role)
+                self.client.force_login(user)
+
+                response = self.client.get(reverse("home"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Автомобили")
+                self.assertContains(
+                    response,
+                    f'href="{reverse("fleet:list")}"',
+                )
+
+                fleet_response = self.client.get(reverse("fleet:list"))
+                self.assertEqual(fleet_response.status_code, 200)
+
     def test_import_navigation_is_available_only_to_permitted_roles(self):
         for role in (
             UserProfile.Role.ADMINISTRATOR,
