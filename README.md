@@ -178,6 +178,24 @@ python manage.py shell < demo_scenarios.py
 
 Проверка SHA-256 и списка содержимого архива не заменяет фактическое пробное восстановление. Перед использованием резервной копии для аварийного восстановления регулярно проверяй её восстановление на отдельной тестовой PostgreSQL-БД.
 
+### Интеграционные тесты PostgreSQL
+
+Реальные `pg_dump` и `pg_restore` тесты запускаются только через отдельный модуль настроек, который требует явного включения, отдельной роли и имени БД, оканчивающегося на `_test`. Роль должна иметь право `CREATEDB`; миграциям также нужно доступное расширение `btree_gist`. Не указывай имя или роль рабочей базы.
+
+Задай `DJANGO_SECRET_KEY` и тестовые переменные окружения `RENTUP_TEST_POSTGRES_DB`, `RENTUP_TEST_POSTGRES_USER`, `RENTUP_TEST_POSTGRES_PASSWORD`, `RENTUP_TEST_POSTGRES_HOST`, `RENTUP_TEST_POSTGRES_PORT` и `RENTUP_TEST_BACKUP_DIR`. Роль тестов должна отличаться от `POSTGRES_USER`, тестовая БД — от `POSTGRES_DB`, а каталог временных копий должен располагаться вне проекта. Включи режим интеграционных тестов и запусти:
+
+```bash
+export RENTUP_RUN_POSTGRES_INTEGRATION_TESTS=1
+export DJANGO_SETTINGS_MODULE=config.postgres_integration_settings
+python manage.py test \
+  apps.backups.test_postgres_integration \
+  apps.imports.tests.ConcurrentImportTests \
+  apps.contracts.tests.ConcurrentRentalCreationTests \
+  --noinput
+```
+
+Настройки откажутся загружаться без явного opt-in и обязательных test-only параметров. Django создаёт отдельную БД `test_<RENTUP_TEST_POSTGRES_DB>`; резервные копии и восстановление тестируются только в ней.
+
 ## Скриншоты интерфейса
 
 - [Список договоров с фильтрами](docs/screenshots/contracts-filtered.png)
