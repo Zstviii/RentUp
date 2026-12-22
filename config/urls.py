@@ -12,4 +12,5 @@ urlpatterns = [
     path("fleet/", include("apps.fleet.urls")),
     path("activity/", include("apps.audit.urls")),
     path("analytics/", include("apps.analytics.urls")),
+    path("imports/", include("apps.imports.urls")),
 ]

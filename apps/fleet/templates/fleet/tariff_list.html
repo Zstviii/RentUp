@@ -5,7 +5,10 @@
 {% block content %}
 <section class="page-heading">
     <div><p class="eyebrow">Ценообразование</p><h1>Тарифы</h1></div>
-    <a class="button button-primary" href="{% url 'fleet:tariff_create' %}">Новый тариф</a>
+    <div class="form-actions">
+        <a class="button button-secondary" href="{% url 'imports:upload' %}?entity=tariff">Импорт тарифов</a>
+        <a class="button button-primary" href="{% url 'fleet:tariff_create' %}">Новый тариф</a>
+    </div>
 </section>
 <section class="panel table-wrap">
     <table>

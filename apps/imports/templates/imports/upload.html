@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Импорт данных — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">Внешние данные</p><h1>Импорт данных</h1></div>
+</section>
+<section class="panel">
+    <form method="post" enctype="multipart/form-data" class="filter-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="form-actions"><button class="button button-primary" type="submit">Загрузить для просмотра</button></div>
+    </form>
+    <p class="muted">Поддерживаются CSV, XLSX и JSON. Перед записью в базу данные показываются для предварительного просмотра.</p>
+</section>
+{% endblock %}

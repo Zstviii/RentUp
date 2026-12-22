@@ -25,6 +25,7 @@ class AuditEntry(models.Model):
             "historical_profile_data",
             "Исторические данные профиля",
         )
+        DATA_IMPORTED = "data_imported", "Импорт данных"
 
     class Result(models.TextChoices):
         SUCCESS = "success", "Успешно"

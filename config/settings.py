@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     "apps.notifications.apps.NotificationsConfig",
     "apps.audit.apps.AuditConfig",
     "apps.analytics.apps.AnalyticsConfig",
+    "apps.imports.apps.ImportsConfig",
     "apps.clients.apps.ClientsConfig",
     "apps.fleet.apps.FleetConfig",
     "apps.contracts.apps.ContractsConfig",

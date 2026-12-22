@@ -5,7 +5,10 @@
 {% block content %}
 <section class="page-heading">
     <div><p class="eyebrow">Парковые ресурсы</p><h1>Автомобили</h1></div>
-    <a class="button button-primary" href="{% url 'fleet:create' %}">Новый автомобиль</a>
+    <div class="form-actions">
+        <a class="button button-secondary" href="{% url 'imports:upload' %}?entity=vehicle">Импорт автомобилей</a>
+        <a class="button button-primary" href="{% url 'fleet:create' %}">Новый автомобиль</a>
+    </div>
 </section>
 <form method="get" class="filter-form">
     <div class="form-grid">
