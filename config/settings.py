@@ -72,6 +72,8 @@ DATABASES = {
     }
 }
 
+RENTUP_BACKUP_DIR = os.environ.get("RENTUP_BACKUP_DIR") or None
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",

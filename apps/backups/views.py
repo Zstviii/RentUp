@@ -7,7 +7,12 @@ from apps.accounts.models import UserProfile
 from apps.accounts.permissions import role_required
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_action
-from apps.backups.services import create_backup, list_backups, restore_backup
+from apps.backups.services import (
+    create_backup,
+    list_backups,
+    restore_backup,
+    validate_backup,
+)
 
 
 @require_GET
@@ -59,7 +64,7 @@ def backup_restore(request, filename):
             messages.error(request, "Для восстановления требуется подтверждение.")
             return redirect("backups:list")
         try:
-            pre_restore = restore_backup(filename)
+            pre_restore = restore_backup(filename, confirmed=True)
         except ValidationError as error:
             messages.error(request, "; ".join(error.messages))
             record_action(
@@ -84,5 +89,10 @@ def backup_restore(request, filename):
                 actor=request.user,
                 new_values={"pre_restore": pre_restore.name},
             )
+        return redirect("backups:list")
+    try:
+        validate_backup(filename)
+    except ValidationError as error:
+        messages.error(request, "; ".join(error.messages))
         return redirect("backups:list")
     return render(request, "backups/restore.html", {"filename": filename})
