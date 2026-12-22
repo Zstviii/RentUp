@@ -241,6 +241,58 @@ class AccountAuthenticationTests(TestCase):
         self.assertFalse(
             AuditEntry.objects.filter(action="client_created").exists()
         )
+        self.assertEqual(self.client.session["_auth_user_id"], str(user.pk))
+
+    def test_staff_registration_preserves_current_session(self):
+        license_valid_from = timezone.localdate() - timedelta(days=3650)
+        license_expires_on = timezone.localdate() + timedelta(days=365)
+
+        for index, role in enumerate(
+            (
+                UserProfile.Role.ADMINISTRATOR,
+                UserProfile.Role.MANAGER,
+                UserProfile.Role.EMPLOYEE,
+            ),
+            start=1,
+        ):
+            with self.subTest(role=role):
+                staff_user = make_user(f"registering-{role}", role)
+                self.client.force_login(staff_user)
+
+                response = self.client.post(
+                    reverse("accounts:register"),
+                    {
+                        "username": f"registered-customer-{role}",
+                        "first_name": "Новый",
+                        "last_name": "Клиент",
+                        "email": f"new-{role}@example.test",
+                        "phone": f"+7 (999) 123-45-0{index}",
+                        "document_number": f"12 34 56789{index}",
+                        "driving_license_number": f"98 76 54321{index}",
+                        "driving_license_valid_from": license_valid_from.isoformat(),
+                        "driving_license_expires_on": license_expires_on.isoformat(),
+                        "password1": PASSWORD,
+                        "password2": PASSWORD,
+                    },
+                    follow=True,
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.redirect_chain[0][0], reverse("home"))
+                self.assertEqual(response.wsgi_request.user.pk, staff_user.pk)
+                self.assertContains(response, "остались в своей учётной записи")
+
+                registered_customer = User.objects.get(
+                    username=f"registered-customer-{role}"
+                )
+                self.assertEqual(
+                    registered_customer.profile.role,
+                    UserProfile.Role.CUSTOMER,
+                )
+                self.assertEqual(
+                    registered_customer.profile.verification_status,
+                    UserProfile.VerificationStatus.PENDING,
+                )
 
     def test_registration_rejects_future_or_inconsistent_license_dates(self):
         valid_from = timezone.localdate() + timedelta(days=1)

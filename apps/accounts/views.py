@@ -26,6 +26,7 @@ from apps.accounts.models import UserProfile
 from apps.accounts.permissions import (
     contracts_for_user,
     customers_for_user,
+    role_for,
     role_required,
 )
 from apps.accounts.services import (
@@ -81,6 +82,13 @@ class RentUpLogoutView(LogoutView):
 
 @require_http_methods(["GET", "POST"])
 def register(request):
+    preserve_staff_session = request.user.is_authenticated and role_for(
+        request.user
+    ) in (
+        UserProfile.Role.ADMINISTRATOR,
+        UserProfile.Role.MANAGER,
+        UserProfile.Role.EMPLOYEE,
+    )
     form = RegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
@@ -141,11 +149,12 @@ def register(request):
                         ),
                     },
                 )
-                login(
-                    request,
-                    user,
-                    backend="django.contrib.auth.backends.ModelBackend",
-                )
+                if not preserve_staff_session:
+                    login(
+                        request,
+                        user,
+                        backend="django.contrib.auth.backends.ModelBackend",
+                    )
         except ValidationError as error:
             if hasattr(error, "message_dict"):
                 for field, errors in error.message_dict.items():
@@ -160,10 +169,14 @@ def register(request):
                 "Не удалось создать аккаунт: логин или паспорт уже зарегистрирован.",
             )
         else:
-            messages.success(
-                request,
-                "Аккаунт создан и отправлен на проверку.",
-            )
+            if preserve_staff_session:
+                messages.success(
+                    request,
+                    "Клиентский аккаунт создан и отправлен на проверку. "
+                    "Вы остались в своей учётной записи.",
+                )
+                return redirect("home")
+            messages.success(request, "Аккаунт создан и отправлен на проверку.")
             return redirect("accounts:verification")
     return render(request, "accounts/register.html", {"form": form})
 
