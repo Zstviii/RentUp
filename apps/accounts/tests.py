@@ -778,6 +778,31 @@ class RoleAndDataAccessTests(TestCase):
             ).exists()
         )
 
+    def test_role_change_syncs_django_administrative_flags(self):
+        self.employee.is_staff = True
+        self.employee.save(update_fields=("is_staff",))
+        self.client.force_login(self.admin)
+
+        promote = self.client.post(
+            reverse("accounts:admin_user_role", args=(self.employee.pk,)),
+            {"role": UserProfile.Role.ADMINISTRATOR},
+        )
+        self.employee.refresh_from_db()
+        self.assertEqual(promote.status_code, 302)
+        self.assertTrue(self.employee.is_superuser)
+        self.assertTrue(self.employee.is_staff)
+
+        demote = self.client.post(
+            reverse("accounts:admin_user_role", args=(self.employee.pk,)),
+            {"role": UserProfile.Role.EMPLOYEE},
+        )
+        self.employee.refresh_from_db()
+        self.assertEqual(demote.status_code, 302)
+        self.assertFalse(self.employee.is_superuser)
+        self.assertFalse(self.employee.is_staff)
+        self.employee.profile.refresh_from_db()
+        self.assertEqual(self.employee.profile.role, UserProfile.Role.EMPLOYEE)
+
     def test_admin_can_create_an_employee_account(self):
         self.client.force_login(self.admin)
 
@@ -826,6 +851,17 @@ class RoleAndDataAccessTests(TestCase):
         self.admin.profile.refresh_from_db()
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.admin.profile.role, UserProfile.Role.ADMINISTRATOR)
+
+    def test_employee_cannot_change_roles_or_gain_administrative_flags(self):
+        self.client.force_login(self.employee)
+        response = self.client.post(
+            reverse("accounts:admin_user_role", args=(self.employee.pk,)),
+            {"role": UserProfile.Role.ADMINISTRATOR},
+        )
+        self.employee.refresh_from_db()
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.employee.is_superuser)
+        self.assertFalse(self.employee.is_staff)
 
     def test_manager_cannot_open_administrative_user_panel(self):
         self.client.force_login(self.manager)

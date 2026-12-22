@@ -52,19 +52,25 @@ def set_user_role(*, target_user_id, role, actor):
     ):
         raise ValueError("Нельзя снять роль последнего активного администратора.")
     old_role = profile.role
-    if old_role == role:
-        return target
-    profile.role = role
-    profile.save(update_fields=("role",))
-    record_action(
-        action=AuditEntry.Action.USER_ROLE_CHANGED,
-        object_type="user",
-        object_id=target.pk,
-        object_label=f"Пользователь {target.username}",
-        actor=actor,
-        previous_values={"role": old_role},
-        new_values={"role": role},
+    if old_role != role:
+        profile.role = role
+        profile.save(update_fields=("role",))
+    target.is_superuser = role == UserProfile.Role.ADMINISTRATOR
+    target.is_staff = role in (
+        UserProfile.Role.ADMINISTRATOR,
+        UserProfile.Role.MANAGER,
     )
+    target.save(update_fields=("is_superuser", "is_staff"))
+    if old_role != role:
+        record_action(
+            action=AuditEntry.Action.USER_ROLE_CHANGED,
+            object_type="user",
+            object_id=target.pk,
+            object_label=f"Пользователь {target.username}",
+            actor=actor,
+            previous_values={"role": old_role},
+            new_values={"role": role},
+        )
     return target
 
 

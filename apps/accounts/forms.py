@@ -238,9 +238,15 @@ class AdminUserCreationForm(UserCreationForm):
         user = super().save(commit=False)
         user.username = self.cleaned_data["username"].strip()
         if commit:
+            role = self.cleaned_data["role"]
+            user.is_superuser = role == UserProfile.Role.ADMINISTRATOR
+            user.is_staff = role in (
+                UserProfile.Role.ADMINISTRATOR,
+                UserProfile.Role.MANAGER,
+            )
             user.save()
             profile, _ = UserProfile.objects.get_or_create(user=user)
-            profile.role = self.cleaned_data["role"]
+            profile.role = role
             profile.save(update_fields=("role",))
         return user
 
