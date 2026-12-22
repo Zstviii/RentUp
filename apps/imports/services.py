@@ -1,13 +1,15 @@
 import csv
 import io
 import json
+import re
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 
 from apps.fleet.models import Tariff, Vehicle
 from apps.fleet.presentation import VEHICLE_CLASS_LABELS
+from apps.imports.models import ImportBatch
 
 
 REQUIRED_FIELDS = {
@@ -251,62 +253,109 @@ def validate_rows(entity, rows):
                 "reason": "Запись уже существует в базе данных.",
             })
             continue
+        cleaned["_line"] = line_number
         valid.append(cleaned)
 
     return valid, rejected, duplicates
 
 
+def _lock_imports():
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [718372640155])
+
+
 @transaction.atomic
-def confirm_import(entity, valid_rows, actor=None):
+def confirm_import(entity, valid_rows, *, file_hash, actor=None):
+    if entity not in ImportBatch.Entity.values:
+        raise ValidationError("Неизвестный тип импорта.")
+    if not isinstance(file_hash, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", file_hash):
+        raise ValidationError("Не удалось подтвердить целостность файла импорта.")
+
+    _lock_imports()
+    batch, batch_created = ImportBatch.objects.get_or_create(
+        entity=entity,
+        file_hash=file_hash.lower(),
+        defaults={"actor": actor},
+    )
     created = []
     skipped = []
     rejected = []
+    if not batch_created:
+        return created, [
+            {
+                "line": row.get("_line", index),
+                "reason": "Этот файл уже был обработан.",
+            }
+            for index, row in enumerate(valid_rows, start=1)
+        ], rejected
+
     for index, row in enumerate(valid_rows, start=1):
+        line_number = row.get("_line", index)
         try:
-            if entity == "tariff":
-                if Tariff.objects.filter(name__iexact=row["name"], vehicle_class=row["vehicle_class"]).exists():
-                    skipped.append({"line": index, "reason": "Запись уже существует."})
-                    continue
-                tariff = Tariff.objects.create(
-                    name=row["name"],
-                    vehicle_class=row["vehicle_class"],
-                    daily_rate=Decimal(row["daily_rate"]),
-                    hourly_rate=Decimal(row["hourly_rate"]),
-                    late_fee_per_hour=Decimal(row["late_fee_per_hour"]),
-                    fuel_fee_per_percent=Decimal(row["fuel_fee_per_percent"]),
-                    is_active=row["is_active"],
-                )
-                created.append(tariff)
-            else:
-                if (
-                    Vehicle.objects.filter(registration_number__iexact=row["registration_number"]).exists()
-                    or Vehicle.objects.filter(vin__iexact=row["vin"]).exists()
-                ):
-                    skipped.append({"line": index, "reason": "Запись уже существует."})
-                    continue
-                tariff = Tariff.objects.filter(
-                    name__iexact=row["tariff_name"],
-                    vehicle_class=row["vehicle_class"],
-                ).first()
-                if tariff is None:
-                    rejected.append({"line": index, "reason": "Связанный тариф не найден."})
-                    continue
-                vehicle = Vehicle(
-                    registration_number=row["registration_number"],
-                    vin=row["vin"],
-                    make=row["make"],
-                    model=row["model"],
-                    vehicle_class=row["vehicle_class"],
-                    tariff=tariff,
-                    mileage=row["mileage"],
-                    fuel_level=Decimal(row["fuel_level"]),
-                    status=row["status"],
-                )
-                vehicle.save()
-                created.append(vehicle)
+            with transaction.atomic():
+                if entity == ImportBatch.Entity.TARIFF:
+                    if Tariff.objects.filter(
+                        name__iexact=row["name"],
+                        vehicle_class=row["vehicle_class"],
+                    ).exists():
+                        skipped.append({
+                            "line": line_number,
+                            "reason": "Запись уже существует.",
+                        })
+                        continue
+                    tariff = Tariff.objects.create(
+                        name=row["name"],
+                        vehicle_class=row["vehicle_class"],
+                        daily_rate=Decimal(row["daily_rate"]),
+                        hourly_rate=Decimal(row["hourly_rate"]),
+                        late_fee_per_hour=Decimal(row["late_fee_per_hour"]),
+                        fuel_fee_per_percent=Decimal(row["fuel_fee_per_percent"]),
+                        is_active=row["is_active"],
+                    )
+                    created.append(tariff)
+                else:
+                    if (
+                        Vehicle.objects.filter(
+                            registration_number__iexact=row["registration_number"]
+                        ).exists()
+                        or Vehicle.objects.filter(vin__iexact=row["vin"]).exists()
+                    ):
+                        skipped.append({
+                            "line": line_number,
+                            "reason": "Запись уже существует.",
+                        })
+                        continue
+                    tariff = Tariff.objects.filter(
+                        name__iexact=row["tariff_name"],
+                        vehicle_class=row["vehicle_class"],
+                    ).first()
+                    if tariff is None:
+                        rejected.append({
+                            "line": line_number,
+                            "reason": "Связанный тариф не найден.",
+                        })
+                        continue
+                    vehicle = Vehicle(
+                        registration_number=row["registration_number"],
+                        vin=row["vin"],
+                        make=row["make"],
+                        model=row["model"],
+                        vehicle_class=row["vehicle_class"],
+                        tariff=tariff,
+                        mileage=row["mileage"],
+                        fuel_level=Decimal(row["fuel_level"]),
+                        status=row["status"],
+                    )
+                    vehicle.save()
+                    created.append(vehicle)
         except (ValidationError, IntegrityError) as error:
             rejected.append({
-                "line": index,
+                "line": line_number,
                 "reason": "; ".join(error.messages) if hasattr(error, "messages") else str(error),
             })
+    batch.created_count = len(created)
+    batch.skipped_count = len(skipped)
+    batch.rejected_count = len(rejected)
+    batch.save(update_fields=("created_count", "skipped_count", "rejected_count"))
     return created, skipped, rejected

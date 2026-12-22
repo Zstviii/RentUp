@@ -94,6 +94,7 @@ def import_confirm(request):
     created, skipped, rejected = confirm_import(
         preview["entity"],
         preview["valid"],
+        file_hash=preview["file_hash"],
         actor=request.user,
     )
     record_action(

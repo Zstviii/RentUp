@@ -1,13 +1,20 @@
 from datetime import date
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from threading import Barrier
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.db import IntegrityError, close_old_connections, connection
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 
 from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
 from apps.fleet.models import Tariff, Vehicle
+from apps.imports.models import ImportBatch
+from apps.imports.services import confirm_import, parse_import_file, validate_rows
 
 
 class ImportInterfaceTests(TestCase):
@@ -122,6 +129,143 @@ class ImportInterfaceTests(TestCase):
             1,
         )
 
+    def test_confirming_same_file_hash_twice_is_idempotent(self):
+        content = (
+            "name,vehicle_class,daily_rate,hourly_rate,late_fee_per_hour,fuel_fee_per_percent,is_active\n"
+            "Идемпотентный эконом,economy,3000,120,300,50,true\n"
+        )
+        _, rows = parse_import_file(
+            SimpleUploadedFile("idempotent.csv", content.encode(), content_type="text/csv")
+        )
+        valid, rejected, duplicates = validate_rows("tariff", rows)
+        self.assertEqual((len(valid), len(rejected), len(duplicates)), (1, 0, 0))
+        file_hash = sha256(content.encode()).hexdigest()
+
+        first = confirm_import("tariff", valid, file_hash=file_hash, actor=self.admin)
+        second = confirm_import("tariff", valid, file_hash=file_hash, actor=self.admin)
+
+        self.assertEqual(len(first[0]), 1)
+        self.assertEqual(first[1:], ([], []))
+        self.assertEqual(second[0], [])
+        self.assertEqual(len(second[1]), 1)
+        self.assertIn("уже был обработан", second[1][0]["reason"])
+        self.assertEqual(
+            Tariff.objects.filter(name="Идемпотентный эконом").count(),
+            1,
+        )
+        self.assertEqual(ImportBatch.objects.count(), 1)
+
+    def test_integrity_error_for_one_vehicle_does_not_break_next_row(self):
+        tariff = Tariff.objects.create(
+            name="Импортный тариф для восстановления транзакции",
+            vehicle_class="economy",
+            daily_rate="3500.00",
+            hourly_rate="150.00",
+        )
+        rows = [
+            {
+                "_line": 2,
+                "registration_number": "А200АА43",
+                "vin": "TEST0000000000301",
+                "make": "Тест",
+                "model": "Конфликт",
+                "vehicle_class": "economy",
+                "tariff_name": tariff.name,
+                "mileage": 10,
+                "fuel_level": "80.00",
+                "status": Vehicle.Status.MAINTENANCE,
+            },
+            {
+                "_line": 3,
+                "registration_number": "А201АА43",
+                "vin": "TEST0000000000302",
+                "make": "Тест",
+                "model": "Успешная запись",
+                "vehicle_class": "economy",
+                "tariff_name": tariff.name,
+                "mileage": 20,
+                "fuel_level": "90.00",
+                "status": Vehicle.Status.MAINTENANCE,
+            },
+        ]
+        original_save = Vehicle.save
+
+        def fail_first_save(vehicle, *args, **kwargs):
+            if vehicle.registration_number == "А200АА43":
+                raise IntegrityError("simulated unique conflict")
+            return original_save(vehicle, *args, **kwargs)
+
+        with patch.object(Vehicle, "save", autospec=True, side_effect=fail_first_save):
+            created, skipped, rejected = confirm_import(
+                "vehicle",
+                rows,
+                file_hash=sha256(b"row-level-integrity").hexdigest(),
+                actor=self.admin,
+            )
+
+        self.assertEqual(len(created), 1)
+        self.assertEqual(skipped, [])
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(rejected[0]["line"], 2)
+        self.assertTrue(Vehicle.objects.filter(vin="TEST0000000000302").exists())
+        self.assertEqual(ImportBatch.objects.get().rejected_count, 1)
+
+    def test_unexpected_error_rolls_back_import_batch_and_prior_rows(self):
+        tariff = Tariff.objects.create(
+            name="Импортный тариф для отката",
+            vehicle_class="economy",
+            daily_rate="3500.00",
+            hourly_rate="150.00",
+        )
+        rows = [
+            {
+                "_line": 2,
+                "registration_number": "А202АА43",
+                "vin": "TEST0000000000303",
+                "make": "Тест",
+                "model": "Первая",
+                "vehicle_class": "economy",
+                "tariff_name": tariff.name,
+                "mileage": 10,
+                "fuel_level": "80.00",
+                "status": Vehicle.Status.MAINTENANCE,
+            },
+            {
+                "_line": 3,
+                "registration_number": "А203АА43",
+                "vin": "TEST0000000000304",
+                "make": "Тест",
+                "model": "Вторая",
+                "vehicle_class": "economy",
+                "tariff_name": tariff.name,
+                "mileage": 20,
+                "fuel_level": "90.00",
+                "status": Vehicle.Status.MAINTENANCE,
+            },
+        ]
+        original_save = Vehicle.save
+
+        def fail_second_save(vehicle, *args, **kwargs):
+            if vehicle.registration_number == "А203АА43":
+                raise RuntimeError("unexpected critical failure")
+            return original_save(vehicle, *args, **kwargs)
+
+        with patch.object(Vehicle, "save", autospec=True, side_effect=fail_second_save):
+            with self.assertRaisesRegex(RuntimeError, "critical failure"):
+                confirm_import(
+                    "vehicle",
+                    rows,
+                    file_hash=sha256(b"critical-import-error").hexdigest(),
+                    actor=self.admin,
+                )
+
+        self.assertFalse(Vehicle.objects.filter(vin__startswith="TEST000000000030").exists())
+        self.assertFalse(
+            ImportBatch.objects.filter(
+                file_hash=sha256(b"critical-import-error").hexdigest()
+            ).exists()
+        )
+
     def test_vehicle_import_rejects_unknown_tariff_or_mismatched_class(self):
         Tariff.objects.create(
             name="SUV тариф",
@@ -147,3 +291,37 @@ class ImportInterfaceTests(TestCase):
         response = self.client.get(reverse("imports:upload"))
 
         self.assertEqual(response.status_code, 403)
+
+
+class ConcurrentImportTests(TransactionTestCase):
+    def test_two_postgresql_imports_of_the_same_file_create_one_batch(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Требуется PostgreSQL: тест проверяет advisory lock и конкурентную запись.")
+        file_hash = sha256(b"concurrent-tariff-import").hexdigest()
+        rows = [{
+            "_line": 2,
+            "name": "Конкурентный импорт",
+            "vehicle_class": "economy",
+            "daily_rate": "3000.00",
+            "hourly_rate": "120.00",
+            "late_fee_per_hour": "0.00",
+            "fuel_fee_per_percent": "0.00",
+            "is_active": True,
+        }]
+        barrier = Barrier(2)
+
+        def import_batch():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                return confirm_import("tariff", rows, file_hash=file_hash)
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: import_batch(), range(2)))
+
+        self.assertEqual(sum(len(result[0]) for result in results), 1)
+        self.assertEqual(sum(len(result[1]) for result in results), 1)
+        self.assertEqual(Tariff.objects.filter(name="Конкурентный импорт").count(), 1)
+        self.assertEqual(ImportBatch.objects.filter(file_hash=file_hash).count(), 1)
