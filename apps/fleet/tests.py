@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import UserProfile
@@ -159,3 +160,89 @@ class FleetStorageTests(TestCase):
     def test_missing_vehicle_raises_a_clear_model_exception(self):
         with self.assertRaisesRegex(Vehicle.DoesNotExist, "не найден"):
             get_vehicle(vehicle_id=999)
+
+
+class FleetInterfaceTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="fleet-admin",
+            password="Test-Password-Only-2026!",
+            email="fleet-admin@example.test",
+        )
+        self.customer = get_user_model().objects.create_user(
+            username="fleet-customer",
+            password="Test-Password-Only-2026!",
+        )
+        self.customer.profile.role = UserProfile.Role.CUSTOMER
+        self.customer.profile.save(update_fields=("role",))
+        self.tariff = create_tariff(
+            name="Эконом тариф",
+            vehicle_class="economy",
+            daily_rate=Decimal("3000.00"),
+            hourly_rate=Decimal("120.00"),
+        )
+
+    def test_vehicle_interface_is_available_to_administrator(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("fleet:list"))
+        self.assertEqual(response.status_code, 200)
+        create_response = self.client.post(
+            reverse("fleet:create"),
+            {
+                "registration_number": "А123БВ43",
+                "vin": "TEST0000000000011",
+                "make": "Лада",
+                "model": "Гранта",
+                "vehicle_class": "economy",
+                "tariff": self.tariff.pk,
+                "mileage": "100",
+                "fuel_level": "90",
+                "status": Vehicle.Status.READY,
+            },
+        )
+        vehicle = Vehicle.objects.get(vin="TEST0000000000011")
+        self.assertRedirects(
+            create_response,
+            reverse("fleet:detail", args=(vehicle.pk,)),
+        )
+
+    def test_customer_cannot_open_vehicle_interface(self):
+        self.client.force_login(self.customer)
+        self.assertEqual(
+            self.client.get(reverse("fleet:list")).status_code,
+            302,
+        )
+
+    def test_vehicle_update_delete_and_confirmation_route(self):
+        vehicle = create_vehicle(
+            registration_number="А124БВ43",
+            vin="TEST0000000000012",
+            make="Лада",
+            model="Веста",
+            vehicle_class="economy",
+            tariff_id=self.tariff.pk,
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("fleet:detail", args=(vehicle.pk,)),
+            {
+                "registration_number": "А124БВ43",
+                "vin": "TEST0000000000012",
+                "make": "Лада",
+                "model": "Веста NG",
+                "vehicle_class": "economy",
+                "tariff": self.tariff.pk,
+                "mileage": "150",
+                "fuel_level": "85",
+                "status": Vehicle.Status.READY,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.model, "Веста NG")
+
+        delete_response = self.client.post(
+            reverse("fleet:delete", args=(vehicle.pk,))
+        )
+        self.assertRedirects(delete_response, reverse("fleet:list"))
+        self.assertFalse(Vehicle.objects.filter(pk=vehicle.pk).exists())

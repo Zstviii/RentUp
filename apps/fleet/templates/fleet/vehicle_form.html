@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}{% if creating %}Новый автомобиль{% else %}Автомобиль {{ vehicle.registration_number }}{% endif %} — RentUp{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs"><a href="{% url 'fleet:list' %}">Автопарк</a><span>/</span><span>{% if creating %}Новый автомобиль{% else %}{{ vehicle.registration_number }}{% endif %}</span></div>
+<section class="page-heading"><div><p class="eyebrow">Автомобиль</p><h1>{% if creating %}Новый автомобиль{% else %}Редактирование{% endif %}</h1></div></section>
+<section class="panel">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="notice notice-error">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+        <div class="form-grid">
+            {% for field in form %}
+                <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+                    {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="form-actions">
+            <button class="button button-primary" type="submit">{% if creating %}Создать{% else %}Сохранить{% endif %}</button>
+            <a class="button button-secondary" href="{% url 'fleet:list' %}">Отмена</a>
+        </div>
+    </form>
+    {% if not creating %}
+        <form method="post" action="{% url 'fleet:delete' vehicle.pk %}" onsubmit="return confirm('Удалить автомобиль {{ vehicle.registration_number }}?');">
+            {% csrf_token %}
+            <button class="button button-danger" type="submit">Удалить автомобиль</button>
+        </form>
+    {% endif %}
+</section>
+{% endblock %}

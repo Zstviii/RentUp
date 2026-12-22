@@ -1,3 +1,131 @@
-from django.shortcuts import render
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-# Create your views here.
+from apps.accounts.models import UserProfile
+from apps.accounts.permissions import role_required
+from apps.fleet.forms import VehicleForm
+from apps.fleet.models import Vehicle
+from apps.fleet.services import (
+    create_vehicle,
+    delete_vehicle,
+    update_vehicle,
+)
+
+
+@require_GET
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def vehicle_list(request):
+    vehicles = Vehicle.objects.select_related("tariff").all()
+    search = request.GET.get("q", "").strip()
+    vehicle_class = request.GET.get("vehicle_class", "")
+    status = request.GET.get("status", "")
+    if search:
+        vehicles = vehicles.filter(
+            registration_number__icontains=search
+        ) | vehicles.filter(vin__icontains=search) | vehicles.filter(
+            make__icontains=search
+        ) | vehicles.filter(model__icontains=search)
+    if vehicle_class:
+        vehicles = vehicles.filter(vehicle_class=vehicle_class)
+    if status:
+        vehicles = vehicles.filter(status=status)
+    return render(
+        request,
+        "fleet/vehicle_list.html",
+        {"vehicles": vehicles.order_by("registration_number")},
+    )
+
+
+@require_http_methods(["GET", "POST"])
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def vehicle_create(request):
+    form = VehicleForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            vehicle = create_vehicle(
+                registration_number=data["registration_number"],
+                vin=data["vin"],
+                make=data["make"],
+                model=data["model"],
+                vehicle_class=data["vehicle_class"],
+                tariff_id=data["tariff"].pk,
+                mileage=data["mileage"],
+                fuel_level=data["fuel_level"],
+                status=data["status"],
+            )
+        except (ValidationError, ValueError, IntegrityError) as error:
+            messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+        else:
+            messages.success(request, "Автомобиль добавлен.")
+            return redirect("fleet:detail", vehicle_id=vehicle.pk)
+    return render(request, "fleet/vehicle_form.html", {"form": form, "creating": True})
+
+
+@require_http_methods(["GET", "POST"])
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def vehicle_detail(request, vehicle_id):
+    vehicle = get_object_or_404(Vehicle.objects.select_related("tariff"), pk=vehicle_id)
+    form = None
+    if request.method == "POST":
+        form = VehicleForm(request.POST, instance=vehicle)
+        if form.is_valid():
+            data = form.cleaned_data
+            try:
+                update_vehicle(
+                    vehicle_id=vehicle.pk,
+                    registration_number=data["registration_number"],
+                    vin=data["vin"],
+                    make=data["make"],
+                    model=data["model"],
+                    vehicle_class=data["vehicle_class"],
+                    tariff_id=data["tariff"].pk,
+                    mileage=data["mileage"],
+                    fuel_level=data["fuel_level"],
+                    status=data["status"],
+                )
+            except (ValidationError, ValueError, IntegrityError) as error:
+                messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+            else:
+                messages.success(request, "Данные автомобиля обновлены.")
+                return redirect("fleet:detail", vehicle_id=vehicle.pk)
+    if form is None:
+        form = VehicleForm(instance=vehicle)
+    return render(
+        request,
+        "fleet/vehicle_form.html",
+        {"form": form, "vehicle": vehicle, "creating": False},
+    )
+
+
+@require_POST
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def vehicle_delete(request, vehicle_id):
+    vehicle = get_object_or_404(Vehicle, pk=vehicle_id)
+    try:
+        delete_vehicle(vehicle_id=vehicle.pk)
+    except (ValidationError, IntegrityError) as error:
+        messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+    else:
+        messages.success(request, "Автомобиль удалён.")
+        return redirect("fleet:list")
+    return redirect("fleet:detail", vehicle_id=vehicle.pk)

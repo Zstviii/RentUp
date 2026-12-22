@@ -224,3 +224,61 @@ def archive_vehicle(*, vehicle_id):
 def is_vehicle_ready_for_new_contract(*, vehicle_id):
     vehicle = _get_vehicle_or_raise(vehicle_id)
     return vehicle.is_ready_for_new_contract()
+
+
+@transaction.atomic
+def delete_vehicle(*, vehicle_id):
+    vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
+    if vehicle.contracts.exists():
+        raise ValidationError(
+            "Нельзя удалить автомобиль, связанный с договорами аренды."
+        )
+    vehicle.delete()
+
+
+@transaction.atomic
+def update_tariff(
+    *,
+    tariff_id,
+    name,
+    vehicle_class,
+    daily_rate,
+    hourly_rate,
+    late_fee_per_hour,
+    fuel_fee_per_percent,
+    is_active,
+):
+    if type(tariff_id) is not int or tariff_id <= 0:
+        raise ValueError("Укажите корректный id тарифа.")
+    try:
+        tariff = Tariff.objects.select_for_update().get(pk=tariff_id)
+    except Tariff.DoesNotExist:
+        raise Tariff.DoesNotExist(f"Тариф с id={tariff_id} не найден.") from None
+
+    tariff.name = _required_text(name, field_name="название тарифа")
+    tariff.vehicle_class = _required_text(
+        vehicle_class,
+        field_name="класс автомобиля для тарифа",
+    )
+    tariff.daily_rate = daily_rate
+    tariff.hourly_rate = hourly_rate
+    tariff.late_fee_per_hour = late_fee_per_hour
+    tariff.fuel_fee_per_percent = fuel_fee_per_percent
+    tariff.is_active = bool(is_active)
+    tariff.save()
+    return tariff
+
+
+@transaction.atomic
+def delete_tariff(*, tariff_id):
+    if type(tariff_id) is not int or tariff_id <= 0:
+        raise ValueError("Укажите корректный id тарифа.")
+    try:
+        tariff = Tariff.objects.select_for_update().get(pk=tariff_id)
+    except Tariff.DoesNotExist:
+        raise Tariff.DoesNotExist(f"Тариф с id={tariff_id} не найден.") from None
+    if tariff.vehicles.exists() or tariff.contracts.exists():
+        raise ValidationError(
+            "Нельзя удалить тариф, используемый автомобилями или договорами."
+        )
+    tariff.delete()

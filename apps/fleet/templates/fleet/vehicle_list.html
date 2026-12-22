@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Автопарк — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">Парковые ресурсы</p><h1>Автомобили</h1></div>
+    <a class="button button-primary" href="{% url 'fleet:create' %}">Новый автомобиль</a>
+</section>
+<form method="get" class="filter-form">
+    <div class="form-grid">
+        <div class="form-field"><label for="q">Поиск</label><input id="q" name="q" value="{{ request.GET.q }}"></div>
+        <div class="form-field"><label for="vehicle_class">Класс</label><input id="vehicle_class" name="vehicle_class" value="{{ request.GET.vehicle_class }}"></div>
+        <div class="form-field"><label for="status">Состояние</label><input id="status" name="status" value="{{ request.GET.status }}"></div>
+    </div>
+    <div class="form-actions"><button class="button button-secondary" type="submit">Найти</button></div>
+</form>
+<section class="panel table-wrap">
+    <table>
+        <thead><tr><th>Номер</th><th>Марка и модель</th><th>VIN</th><th>Класс</th><th>Тариф</th><th>Состояние</th></tr></thead>
+        <tbody>
+        {% for vehicle in vehicles %}
+            <tr><td><a href="{% url 'fleet:detail' vehicle.pk %}">{{ vehicle.registration_number }}</a></td><td>{{ vehicle.make }} {{ vehicle.model }}</td><td>{{ vehicle.vin }}</td><td>{{ vehicle.vehicle_class }}</td><td>{{ vehicle.tariff.name }}</td><td>{{ vehicle.get_status_display }}</td></tr>
+        {% empty %}
+            <tr><td colspan="6" class="muted">Автомобили не найдены.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endblock %}

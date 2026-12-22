@@ -73,6 +73,11 @@
                             <a href="{% url 'contracts:list' %}"
                                class="{% if current_namespace == 'contracts' and current_url != 'create' %}nav-current{% endif %}"
                                {% if current_namespace == 'contracts' and current_url != 'create' %}aria-current="page"{% endif %}>Договоры</a>
+                            {% if user_role == "administrator" or user_role == "manager" or user_role == "employee" %}
+                                <a href="{% url 'fleet:list' %}"
+                                   class="{% if current_namespace == 'fleet' %}nav-current{% endif %}"
+                                   {% if current_namespace == 'fleet' %}aria-current="page"{% endif %}>Автопарк</a>
+                            {% endif %}
                             {% if user_role == "administrator" or user_role == "manager" %}
                                 <a href="{% url 'analytics:dashboard' %}"
                                    class="{% if current_namespace == 'analytics' %}nav-current{% endif %}"

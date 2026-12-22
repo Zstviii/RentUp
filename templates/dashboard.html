@@ -23,11 +23,11 @@
         <strong>{{ active_contract_count }}</strong>
         <span class="stat-link">Открыть договоры</span>
     </a>
-    <div class="stat-card">
+    <a class="stat-card" href="{% if user_role == 'administrator' or user_role == 'manager' or user_role == 'employee' %}{% url 'fleet:list' %}{% else %}{% url 'contracts:list' %}{% endif %}">
         <span class="stat-label">Автомобили</span>
         <strong>{{ vehicle_count }}</strong>
-        <span class="stat-link">Всего в системе</span>
-    </div>
+        <span class="stat-link">Открыть список</span>
+    </a>
 </section>
 
 <section class="action-panel">
