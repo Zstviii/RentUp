@@ -19,6 +19,7 @@ from apps.backups.services import (
     validate_backup,
 )
 from apps.accounts.models import UserProfile
+from apps.audit.models import AuditEntry
 
 
 class BackupServiceTests(TestCase):
@@ -285,6 +286,87 @@ class BackupServiceTests(TestCase):
         response = self.client.get(reverse("backups:list"))
 
         self.assertEqual(response.status_code, 200)
+
+    def test_backup_creation_view_records_successful_action(self):
+        self.client.force_login(self.admin)
+        path = Path(self.tempdir.name) / "rentup-manual-test.dump"
+        manifest = {"size": 20, "sha256": "a" * 64}
+
+        with patch(
+            "apps.backups.views.create_backup",
+            return_value=(path, manifest),
+        ):
+            response = self.client.post(reverse("backups:create"))
+
+        self.assertRedirects(response, reverse("backups:list"))
+        entry = AuditEntry.objects.get(
+            action=AuditEntry.Action.BACKUP_CREATED,
+            actor=self.admin,
+        )
+        self.assertEqual(entry.result, AuditEntry.Result.SUCCESS)
+        self.assertEqual(entry.object_id, path.name)
+
+    def test_backup_creation_view_records_failure_reason(self):
+        self.client.force_login(self.admin)
+
+        with patch(
+            "apps.backups.views.create_backup",
+            side_effect=ValidationError("pg_dump не запустился"),
+        ):
+            response = self.client.post(reverse("backups:create"), follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "pg_dump не запустился")
+        entry = AuditEntry.objects.get(
+            action=AuditEntry.Action.BACKUP_CREATED,
+            actor=self.admin,
+        )
+        self.assertEqual(entry.result, AuditEntry.Result.FAILURE)
+        self.assertIn("pg_dump", entry.message)
+
+    def test_restore_view_requires_confirmation_and_records_success(self):
+        self.client.force_login(self.admin)
+        pre_restore = Path(self.tempdir.name) / "rentup-pre-restore-test.dump"
+
+        with patch(
+            "apps.backups.views.restore_backup",
+            return_value=pre_restore,
+        ) as restore:
+            response = self.client.post(
+                reverse("backups:restore", args=("verified.dump",)),
+                {"confirmed": "yes"},
+            )
+
+        self.assertRedirects(response, reverse("backups:list"))
+        restore.assert_called_once_with("verified.dump", confirmed=True)
+        entry = AuditEntry.objects.get(
+            action=AuditEntry.Action.BACKUP_RESTORED,
+            actor=self.admin,
+        )
+        self.assertEqual(entry.result, AuditEntry.Result.SUCCESS)
+        self.assertEqual(entry.new_values["pre_restore"], pre_restore.name)
+
+    def test_restore_view_records_failure_reason(self):
+        self.client.force_login(self.admin)
+
+        with patch(
+            "apps.backups.views.restore_backup",
+            side_effect=ValidationError("pg_restore завершился ошибкой"),
+        ):
+            response = self.client.post(
+                reverse("backups:restore", args=("verified.dump",)),
+                {"confirmed": "yes"},
+                follow=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "pg_restore завершился ошибкой")
+        entry = AuditEntry.objects.get(
+            action=AuditEntry.Action.BACKUP_RESTORED,
+            actor=self.admin,
+        )
+        self.assertEqual(entry.result, AuditEntry.Result.FAILURE)
+        self.assertIn("pg_restore", entry.message)
 
     def test_customer_cannot_open_backup_interface(self):
         customer = get_user_model().objects.create_user(

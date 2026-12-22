@@ -516,6 +516,36 @@ class FleetInterfaceTests(TestCase):
             ).exists()
         )
 
+    def test_bulk_tariff_status_records_partial_success_and_failure(self):
+        tariff = create_tariff(
+            name="Частичное отключение",
+            vehicle_class="economy",
+            daily_rate=Decimal("3500.00"),
+            hourly_rate=Decimal("150.00"),
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("fleet:bulk_tariff_status"),
+            {
+                "tariff_ids": [str(tariff.pk), "999997"],
+                "is_active": "false",
+                "confirmed": "yes",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Тариф ID 999997")
+        tariff.refresh_from_db()
+        self.assertFalse(tariff.is_active)
+        entry = AuditEntry.objects.get(
+            action=AuditEntry.Action.BULK_TARIFF_STATUS,
+            actor=self.admin,
+        )
+        self.assertEqual(entry.result, AuditEntry.Result.FAILURE)
+        self.assertEqual(entry.new_values["success"], [tariff.pk])
+        self.assertEqual(entry.new_values["rejected"][0]["id"], 999997)
+
     def test_bulk_tariff_status_accepts_trimmed_case_insensitive_boolean(self):
         tariff = create_tariff(
             name="Тариф нормализации true",

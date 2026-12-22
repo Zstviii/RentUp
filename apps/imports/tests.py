@@ -160,6 +160,13 @@ class ImportInterfaceTests(TestCase):
         self.assertContains(preview, "XLSX ошибка")
         self.assertContains(preview, "некорректно")
         self.assertContains(preview, "3")
+        preview_data = self.client.session["rentup_import_preview"]
+        confirm = self.client.post(
+            reverse("imports:confirm"),
+            {"file_hash": preview_data["file_hash"]},
+        )
+        self.assertRedirects(confirm, reverse("imports:preview"))
+        self.assertTrue(Tariff.objects.filter(name="XLSX корректный").exists())
 
     def test_json_preview_displays_source_values_and_validation_reason(self):
         response = self.upload(
@@ -189,6 +196,13 @@ class ImportInterfaceTests(TestCase):
         self.assertContains(preview, "JSON ошибка")
         self.assertContains(preview, "не число")
         self.assertContains(preview, "3")
+        preview_data = self.client.session["rentup_import_preview"]
+        confirm = self.client.post(
+            reverse("imports:confirm"),
+            {"file_hash": preview_data["file_hash"]},
+        )
+        self.assertRedirects(confirm, reverse("imports:preview"))
+        self.assertTrue(Tariff.objects.filter(name="JSON корректный").exists())
 
     def test_preview_escapes_uploaded_html(self):
         response = self.upload(
