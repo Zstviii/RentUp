@@ -6,6 +6,8 @@ app_name = "fleet"
 
 urlpatterns = [
     path("", views.vehicle_list, name="list"),
+    path("bulk/vehicles/", views.bulk_vehicle_status, name="bulk_vehicle_status"),
+    path("bulk/tariffs/", views.bulk_tariff_status, name="bulk_tariff_status"),
     path("tariffs/", views.tariff_list, name="tariff_list"),
     path("tariffs/new/", views.tariff_create, name="tariff_create"),
     path("tariffs/<int:tariff_id>/", views.tariff_detail, name="tariff_detail"),

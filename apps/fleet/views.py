@@ -6,6 +6,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.accounts.models import UserProfile
 from apps.accounts.permissions import role_required
+from apps.audit.models import AuditEntry
+from apps.audit.services import record_action
 from apps.fleet.forms import TariffForm, VehicleForm
 from apps.fleet.models import Tariff, Vehicle
 from apps.fleet.services import (
@@ -13,6 +15,8 @@ from apps.fleet.services import (
     create_vehicle,
     delete_tariff,
     delete_vehicle,
+    bulk_set_tariff_status,
+    bulk_set_vehicle_status,
     update_tariff,
     update_vehicle,
 )
@@ -224,3 +228,101 @@ def tariff_delete(request, tariff_id):
         messages.success(request, "Тариф удалён.")
         return redirect("fleet:tariff_list")
     return redirect("fleet:tariff_detail", tariff_id=tariff.pk)
+
+
+@require_POST
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def bulk_vehicle_status(request):
+    vehicle_ids = [int(value) for value in request.POST.getlist("vehicle_ids") if value.isdigit()]
+    status = request.POST.get("status", "")
+    confirmed = request.POST.get("confirmed") == "yes"
+    if not confirmed:
+        messages.error(request, "Подтвердите выполнение массовой операции.")
+        return redirect("fleet:list")
+    try:
+        success, rejected = bulk_set_vehicle_status(
+            vehicle_ids=vehicle_ids,
+            status=status,
+        )
+    except (ValueError, ValidationError) as error:
+        messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+        return redirect("fleet:list")
+
+    record_action(
+        action=AuditEntry.Action.BULK_VEHICLE_STATUS,
+        object_type="vehicle",
+        object_label="Массовое изменение состояния автомобилей",
+        actor=request.user,
+        new_values={
+            "status": status,
+            "selected": len(vehicle_ids),
+            "success": [item["id"] for item in success],
+            "rejected": [
+                {"id": item["id"], "reason": item["reason"]}
+                for item in rejected
+            ],
+        },
+    )
+    return render(
+        request,
+        "fleet/bulk_result.html",
+        {
+            "operation": "Изменение состояния автомобилей",
+            "selected_count": len(vehicle_ids),
+            "success": success,
+            "rejected": rejected,
+        },
+    )
+
+
+@require_POST
+@role_required(
+    UserProfile.Role.ADMINISTRATOR,
+    UserProfile.Role.MANAGER,
+    UserProfile.Role.EMPLOYEE,
+)
+def bulk_tariff_status(request):
+    tariff_ids = [int(value) for value in request.POST.getlist("tariff_ids") if value.isdigit()]
+    is_active = request.POST.get("is_active") == "true"
+    confirmed = request.POST.get("confirmed") == "yes"
+    if not confirmed:
+        messages.error(request, "Подтвердите выполнение массовой операции.")
+        return redirect("fleet:tariff_list")
+    try:
+        success, rejected = bulk_set_tariff_status(
+            tariff_ids=tariff_ids,
+            is_active=is_active,
+        )
+    except (ValueError, ValidationError) as error:
+        messages.error(request, "; ".join(error.messages) if hasattr(error, "messages") else str(error))
+        return redirect("fleet:tariff_list")
+
+    record_action(
+        action=AuditEntry.Action.BULK_TARIFF_STATUS,
+        object_type="tariff",
+        object_label="Массовое изменение активности тарифов",
+        actor=request.user,
+        new_values={
+            "is_active": is_active,
+            "selected": len(tariff_ids),
+            "success": [item["id"] for item in success],
+            "rejected": [
+                {"id": item["id"], "reason": item["reason"]}
+                for item in rejected
+            ],
+        },
+    )
+    return render(
+        request,
+        "fleet/bulk_result.html",
+        {
+            "operation": "Изменение активности тарифов",
+            "selected_count": len(tariff_ids),
+            "success": success,
+            "rejected": rejected,
+        },
+    )

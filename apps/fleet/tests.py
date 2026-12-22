@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import UserProfile
+from apps.audit.models import AuditEntry
 from apps.contracts.models import RentalContract
 from apps.fleet.models import Tariff, Vehicle
 from apps.fleet.services import (
@@ -174,7 +175,15 @@ class FleetInterfaceTests(TestCase):
             password="Test-Password-Only-2026!",
         )
         self.customer.profile.role = UserProfile.Role.CUSTOMER
-        self.customer.profile.save(update_fields=("role",))
+        self.customer.profile.driving_license_valid_from = date(2020, 1, 1)
+        self.customer.profile.driving_license_expires_on = date(2030, 1, 1)
+        self.customer.profile.save(
+            update_fields=(
+                "role",
+                "driving_license_valid_from",
+                "driving_license_expires_on",
+            )
+        )
         self.tariff = create_tariff(
             name="Эконом тариф",
             vehicle_class="economy",
@@ -210,7 +219,7 @@ class FleetInterfaceTests(TestCase):
         self.client.force_login(self.customer)
         self.assertEqual(
             self.client.get(reverse("fleet:list")).status_code,
-            302,
+            403,
         )
 
     def test_vehicle_update_delete_and_confirmation_route(self):
@@ -310,4 +319,119 @@ class FleetInterfaceTests(TestCase):
     def test_customer_cannot_manage_tariffs(self):
         self.client.force_login(self.customer)
         response = self.client.get(reverse("fleet:tariff_list"))
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 403)
+
+    def test_bulk_vehicle_status_updates_selected_objects_and_audit(self):
+        first = create_vehicle(
+            registration_number="А130БВ43",
+            vin="TEST0000000000201",
+            make="Тест",
+            model="Первый",
+            vehicle_class="economy",
+            tariff_id=self.tariff.pk,
+        )
+        second = create_vehicle(
+            registration_number="А131БВ43",
+            vin="TEST0000000000202",
+            make="Тест",
+            model="Второй",
+            vehicle_class="economy",
+            tariff_id=self.tariff.pk,
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("fleet:bulk_vehicle_status"),
+            {
+                "vehicle_ids": [str(first.pk), str(second.pk)],
+                "status": Vehicle.Status.MAINTENANCE,
+                "confirmed": "yes",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.status, Vehicle.Status.MAINTENANCE)
+        self.assertEqual(second.status, Vehicle.Status.MAINTENANCE)
+        self.assertContains(response, "Успешно обработано")
+        self.assertTrue(
+            AuditEntry.objects.filter(
+                action=AuditEntry.Action.BULK_VEHICLE_STATUS,
+                actor=self.admin,
+            ).exists()
+        )
+
+    def test_bulk_vehicle_status_rejects_invalid_status(self):
+        vehicle = create_vehicle(
+            registration_number="А132БВ43",
+            vin="TEST0000000000203",
+            make="Тест",
+            model="Ошибка",
+            vehicle_class="economy",
+            tariff_id=self.tariff.pk,
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("fleet:bulk_vehicle_status"),
+            {
+                "vehicle_ids": [str(vehicle.pk)],
+                "status": "unknown",
+                "confirmed": "yes",
+            },
+        )
+
+        self.assertRedirects(response, reverse("fleet:list"))
+        vehicle.refresh_from_db()
+        self.assertEqual(vehicle.status, Vehicle.Status.READY)
+
+    def test_customer_cannot_run_bulk_vehicle_operation(self):
+        vehicle = create_vehicle(
+            registration_number="А133БВ43",
+            vin="TEST0000000000204",
+            make="Тест",
+            model="Запрет",
+            vehicle_class="economy",
+            tariff_id=self.tariff.pk,
+        )
+        self.client.force_login(self.customer)
+
+        response = self.client.post(
+            reverse("fleet:bulk_vehicle_status"),
+            {
+                "vehicle_ids": [str(vehicle.pk)],
+                "status": Vehicle.Status.MAINTENANCE,
+                "confirmed": "yes",
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_bulk_tariff_status_updates_selected_tariffs(self):
+        tariff = create_tariff(
+            name="Тариф массового отключения",
+            vehicle_class="economy",
+            daily_rate=Decimal("3500.00"),
+            hourly_rate=Decimal("150.00"),
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("fleet:bulk_tariff_status"),
+            {
+                "tariff_ids": [str(tariff.pk)],
+                "is_active": "false",
+                "confirmed": "yes",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        tariff.refresh_from_db()
+        self.assertFalse(tariff.is_active)
+        self.assertTrue(
+            AuditEntry.objects.filter(
+                action=AuditEntry.Action.BULK_TARIFF_STATUS,
+                actor=self.admin,
+            ).exists()
+        )

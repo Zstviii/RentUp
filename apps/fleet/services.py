@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 
 from apps.fleet.models import Tariff, Vehicle
@@ -212,6 +212,63 @@ def set_vehicle_status(*, vehicle_id, status):
         vehicle.status = status
         vehicle.save(update_fields=["status"])
     return vehicle
+
+
+def bulk_set_vehicle_status(*, vehicle_ids, status):
+    success = []
+    rejected = []
+    if status not in {value for value, _ in Vehicle.Status.choices}:
+        raise ValueError("Выберите допустимое состояние автомобиля.")
+    if not vehicle_ids:
+        raise ValueError("Не выбраны автомобили.")
+
+    for vehicle_id in vehicle_ids:
+        try:
+            vehicle = set_vehicle_status(vehicle_id=vehicle_id, status=status)
+            success.append({
+                "id": vehicle.pk,
+                "label": str(vehicle),
+            })
+        except (Vehicle.DoesNotExist, ValidationError, ValueError) as error:
+            rejected.append({
+                "id": vehicle_id,
+                "label": f"Автомобиль ID {vehicle_id}",
+                "reason": "; ".join(error.messages) if hasattr(error, "messages") else str(error),
+            })
+    return success, rejected
+
+
+def bulk_set_tariff_status(*, tariff_ids, is_active):
+    success = []
+    rejected = []
+    if not isinstance(is_active, bool):
+        raise ValueError("Выберите допустимый статус тарифа.")
+    if not tariff_ids:
+        raise ValueError("Не выбраны тарифы.")
+
+    for tariff_id in tariff_ids:
+        try:
+            with transaction.atomic():
+                tariff = Tariff.objects.select_for_update().get(pk=tariff_id)
+                tariff.is_active = is_active
+                tariff.save(update_fields=("is_active",))
+            success.append({
+                "id": tariff.pk,
+                "label": tariff.name,
+            })
+        except Tariff.DoesNotExist:
+            rejected.append({
+                "id": tariff_id,
+                "label": f"Тариф ID {tariff_id}",
+                "reason": "Тариф не найден.",
+            })
+        except (ValidationError, IntegrityError) as error:
+            rejected.append({
+                "id": tariff_id,
+                "label": f"Тариф ID {tariff_id}",
+                "reason": "; ".join(error.messages) if hasattr(error, "messages") else str(error),
+            })
+    return success, rejected
 
 
 def archive_vehicle(*, vehicle_id):
