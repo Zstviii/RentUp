@@ -1,3 +1,5 @@
+from io import BytesIO
+import json
 from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -9,6 +11,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
+
+from openpyxl import Workbook
 
 from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
@@ -43,14 +47,20 @@ class ImportInterfaceTests(TestCase):
         self.client.force_login(self.admin)
 
     def upload(self, content, *, name="import.csv", entity="tariff"):
+        content_type = {
+            "csv": "text/csv",
+            "json": "application/json",
+            "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }[name.rsplit(".", 1)[-1].lower()]
+        data = content.encode("utf-8") if isinstance(content, str) else content
         return self.client.post(
             reverse("imports:upload"),
             {
                 "entity": entity,
                 "file": SimpleUploadedFile(
                     name,
-                    content.encode("utf-8"),
-                    content_type="text/csv",
+                    data,
+                    content_type=content_type,
                 ),
             },
         )
@@ -64,6 +74,8 @@ class ImportInterfaceTests(TestCase):
 
         preview = self.client.get(reverse("imports:preview"))
         self.assertContains(preview, "Всего записей")
+        self.assertContains(preview, "Импортный эконом")
+        self.assertContains(preview, "К импорту")
         preview_data = self.client.session["rentup_import_preview"]
         confirm = self.client.post(
             reverse("imports:confirm"),
@@ -106,7 +118,110 @@ class ImportInterfaceTests(TestCase):
         self.assertRedirects(response, reverse("imports:preview"))
         preview = self.client.get(reverse("imports:preview"))
         self.assertContains(preview, "Отсутствует обязательное поле")
+        self.assertContains(preview, "Без часа")
         self.assertFalse(Tariff.objects.filter(name="Без часа").exists())
+
+    def test_csv_preview_displays_valid_and_invalid_source_rows(self):
+        response = self.upload(
+            "name,vehicle_class,daily_rate,hourly_rate,is_active\n"
+            "CSV корректный,economy,3000,120,true\n"
+            "CSV ошибка,economy,не число,120,true\n"
+        )
+        self.assertRedirects(response, reverse("imports:preview"))
+
+        preview = self.client.get(reverse("imports:preview"))
+
+        self.assertContains(preview, "CSV корректный")
+        self.assertContains(preview, "CSV ошибка")
+        self.assertContains(preview, "не число")
+        self.assertContains(preview, "Поле")
+        self.assertContains(preview, "2")
+        self.assertContains(preview, "3")
+        self.assertContains(preview, "Ошибок:")
+        self.assertContains(preview, "Будет импортировано:")
+        self.assertContains(preview, "Ошибка")
+
+    def test_xlsx_preview_displays_source_cells_and_row_numbers(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(["name", "vehicle_class", "daily_rate", "hourly_rate", "is_active"])
+        sheet.append(["XLSX корректный", "economy", 3000, 120, True])
+        sheet.append(["XLSX ошибка", "economy", "некорректно", 120, True])
+        buffer = BytesIO()
+        workbook.save(buffer)
+
+        response = self.upload(buffer.getvalue(), name="tariffs.xlsx")
+        self.assertRedirects(response, reverse("imports:preview"))
+
+        preview = self.client.get(reverse("imports:preview"))
+
+        self.assertContains(preview, "name")
+        self.assertContains(preview, "XLSX корректный")
+        self.assertContains(preview, "XLSX ошибка")
+        self.assertContains(preview, "некорректно")
+        self.assertContains(preview, "3")
+
+    def test_json_preview_displays_source_values_and_validation_reason(self):
+        response = self.upload(
+            json.dumps([
+                {
+                    "name": "JSON корректный",
+                    "vehicle_class": "economy",
+                    "daily_rate": 3000,
+                    "hourly_rate": 120,
+                    "is_active": True,
+                },
+                {
+                    "name": "JSON ошибка",
+                    "vehicle_class": "economy",
+                    "daily_rate": "не число",
+                    "hourly_rate": 120,
+                    "is_active": False,
+                },
+            ], ensure_ascii=False),
+            name="tariffs.json",
+        )
+        self.assertRedirects(response, reverse("imports:preview"))
+
+        preview = self.client.get(reverse("imports:preview"))
+
+        self.assertContains(preview, "JSON корректный")
+        self.assertContains(preview, "JSON ошибка")
+        self.assertContains(preview, "не число")
+        self.assertContains(preview, "3")
+
+    def test_preview_escapes_uploaded_html(self):
+        response = self.upload(
+            "name,vehicle_class,daily_rate,hourly_rate\n"
+            "<script>alert(1)</script>,economy,3000,120\n"
+        )
+        self.assertRedirects(response, reverse("imports:preview"))
+
+        preview = self.client.get(reverse("imports:preview"))
+
+        self.assertContains(preview, "&lt;script&gt;alert(1)&lt;/script&gt;")
+        self.assertNotContains(preview, "<script>alert(1)</script>")
+
+    def test_large_import_preview_is_paginated(self):
+        records = [
+            f"Пагинация {index:02},economy,3000,120,true"
+            for index in range(30)
+        ]
+        response = self.upload(
+            "name,vehicle_class,daily_rate,hourly_rate,is_active\n"
+            + "\n".join(records)
+            + "\n"
+        )
+        self.assertRedirects(response, reverse("imports:preview"))
+
+        first_page = self.client.get(reverse("imports:preview"))
+        second_page = self.client.get(reverse("imports:preview"), {"page": "2"})
+
+        self.assertContains(first_page, "Страница 1 из 2")
+        self.assertContains(first_page, "Пагинация 00")
+        self.assertNotContains(first_page, "Пагинация 29")
+        self.assertContains(second_page, "Страница 2 из 2")
+        self.assertContains(second_page, "Пагинация 29")
 
     def test_repeat_file_import_skips_database_duplicate(self):
         content = (

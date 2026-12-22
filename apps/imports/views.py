@@ -1,6 +1,10 @@
 import hashlib
+import json
+from datetime import date, datetime, time
+from decimal import Decimal
 
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -14,6 +18,30 @@ from apps.imports.services import confirm_import, parse_import_file, validate_ro
 
 
 SESSION_KEY = "rentup_import_preview"
+PREVIEW_PAGE_SIZE = 25
+EXTRA_VALUES_KEY = "__extra_values__"
+
+
+def _session_safe_value(value):
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, list):
+        return [_session_safe_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _session_safe_value(item) for key, item in value.items()}
+    return value
+
+
+def _display_value(value):
+    if value is None or value == "":
+        return "—"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, default=str)
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
+    return str(value)
 
 
 @require_http_methods(["GET", "POST"])
@@ -33,6 +61,13 @@ def import_upload(request):
         entity = form.cleaned_data["entity"]
         try:
             columns, rows = parse_import_file(upload)
+            rows = [
+                {
+                    EXTRA_VALUES_KEY if key is None else key: _session_safe_value(value)
+                    for key, value in row.items()
+                }
+                for row in rows
+            ]
             valid, rejected, duplicates = validate_rows(entity, rows)
             upload.seek(0)
             file_hash = hashlib.sha256(upload.read()).hexdigest()
@@ -72,7 +107,58 @@ def import_preview(request):
     preview["valid_count"] = len(preview["valid"])
     preview["rejected_count"] = len(preview["rejected"])
     preview["duplicate_count"] = len(preview["duplicates"])
-    return render(request, "imports/preview.html", {"preview": preview})
+
+    row_outcomes = {}
+    for row in preview["valid"]:
+        row_outcomes[row["_line"]] = {"status": "valid", "reasons": []}
+    for status, outcomes in (
+        ("rejected", preview["rejected"]),
+        ("duplicate", preview["duplicates"]),
+    ):
+        for outcome in outcomes:
+            row_outcome = row_outcomes.setdefault(
+                outcome["line"],
+                {"status": status, "reasons": []},
+            )
+            row_outcome["reasons"].append(outcome["reason"])
+            if status == "rejected":
+                row_outcome["status"] = status
+
+    display_columns = list(preview["columns"])
+    has_extra_cells = any(EXTRA_VALUES_KEY in row for row in preview["rows"])
+    if has_extra_cells:
+        display_columns.append("Дополнительные значения")
+
+    display_rows = []
+    for index, row in enumerate(preview["rows"], start=2):
+        outcome = row_outcomes.get(index, {"status": "rejected", "reasons": []})
+        cells = []
+        for column in display_columns:
+            value = (
+                row.get(EXTRA_VALUES_KEY)
+                if column == "Дополнительные значения"
+                else row.get(column)
+            )
+            cells.append(_display_value(value))
+        display_rows.append({
+            "line": index,
+            "status": outcome["status"],
+            "reasons": outcome["reasons"],
+            "cells": cells,
+        })
+
+    page_obj = Paginator(display_rows, PREVIEW_PAGE_SIZE).get_page(
+        request.GET.get("page")
+    )
+    return render(
+        request,
+        "imports/preview.html",
+        {
+            "preview": preview,
+            "display_columns": display_columns,
+            "page_obj": page_obj,
+        },
+    )
 
 
 @require_POST
