@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.db.models import F
 
 from apps.accounts.models import UserProfile
 from apps.contracts.models import AdditionalService, RentalContract
@@ -52,6 +53,7 @@ class RentalContractForm(forms.Form):
     vehicle_class = forms.ChoiceField(
         label="Класс автомобиля",
         choices=(),
+        required=False,
     )
     vehicle = VehicleChoiceField(queryset=Vehicle.objects.none(), label="Автомобиль")
     deposit = forms.DecimalField(
@@ -105,6 +107,12 @@ class RentalContractForm(forms.Form):
         if selected_class in classes:
             self.fields["vehicle"].queryset = ready_vehicles_for_class(
                 vehicle_class=selected_class
+            )
+        elif self.is_bound and "vehicle" in self.data:
+            self.fields["vehicle"].queryset = Vehicle.objects.filter(
+                status=Vehicle.Status.READY,
+                tariff__is_active=True,
+                tariff__vehicle_class=F("vehicle_class"),
             )
         else:
             self.fields["vehicle"].widget.attrs["disabled"] = True

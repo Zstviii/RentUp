@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 
 from apps.audit.models import AuditEntry
@@ -232,6 +232,28 @@ def record_issue(
             "vehicle_mileage": vehicle.mileage,
             "vehicle_fuel_level": str(vehicle.fuel_level),
         }
+
+        unreturned_rental = (
+            RentalContract.objects.filter(
+                vehicle_id=vehicle.pk,
+                status__in=(
+                    RentalContract.Status.CONFIRMED,
+                    RentalContract.Status.IN_RENT,
+                ),
+            )
+            .exclude(pk=contract.pk)
+            .filter(
+                models.Q(status=RentalContract.Status.IN_RENT)
+                | models.Q(issue_record__isnull=False)
+            )
+            .filter(return_record__isnull=True)
+            .exists()
+        )
+        if unreturned_rental:
+            raise ValidationError(
+                "Автомобиль не может быть выдан: предыдущая аренда ещё не завершена "
+                "и фактический возврат не оформлен."
+            )
 
         if vehicle.status != Vehicle.Status.READY:
             raise ValidationError("Автомобиль не готов к выдаче.")

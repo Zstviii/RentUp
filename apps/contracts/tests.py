@@ -400,6 +400,107 @@ class RentalContractPersistenceTests(TestCase):
         self.assertEqual(contract.status, RentalContract.Status.CONFIRMED)
         self.assertFalse(RentalIssue.objects.filter(contract=contract).exists())
 
+    def test_issue_is_blocked_by_another_unreturned_rental(self):
+        second_end = self.end + timedelta(days=2)
+        self.customer.profile.driving_license_expires_on = second_end.date()
+        self.customer.profile.save(update_fields=("driving_license_expires_on",))
+        first = create_rental_contract(
+            customer_id=self.customer.pk,
+            vehicle_id=self.vehicle.pk,
+            starts_at=self.start,
+            ends_at=self.end,
+        )
+        record_issue(
+            contract_id=first.pk,
+            issued_at=self.start,
+            mileage_at_issue=1000,
+            fuel_level_at_issue=Decimal("80.00"),
+        )
+        second = RentalContract.objects.create(
+            customer=self.customer,
+            vehicle=self.vehicle,
+            tariff=self.tariff,
+            starts_at=self.start + timedelta(days=2),
+            ends_at=self.end + timedelta(days=2),
+            status=RentalContract.Status.CONFIRMED,
+        )
+
+        with self.assertRaisesRegex(ValidationError, "фактический возврат"):
+            record_issue(
+                contract_id=second.pk,
+                issued_at=self.start + timedelta(days=2),
+                mileage_at_issue=1000,
+                fuel_level_at_issue=Decimal("80.00"),
+            )
+
+        second.refresh_from_db()
+        self.assertEqual(second.status, RentalContract.Status.CONFIRMED)
+
+    def test_issue_is_allowed_after_actual_return_even_after_planned_end(self):
+        next_end = self.end + timedelta(days=2)
+        self.customer.profile.driving_license_expires_on = next_end.date()
+        self.customer.profile.save(update_fields=("driving_license_expires_on",))
+        contract = create_rental_contract(
+            customer_id=self.customer.pk,
+            vehicle_id=self.vehicle.pk,
+            starts_at=self.start,
+            ends_at=self.end,
+        )
+        record_issue(
+            contract_id=contract.pk,
+            issued_at=self.start,
+            mileage_at_issue=1000,
+            fuel_level_at_issue=Decimal("80.00"),
+        )
+        record_return(
+            contract_id=contract.pk,
+            returned_at=self.end + timedelta(hours=2),
+            mileage_at_return=1050,
+            fuel_level_at_return=Decimal("70.00"),
+        )
+
+        next_contract = create_rental_contract(
+            customer_id=self.customer.pk,
+            vehicle_id=self.vehicle.pk,
+            starts_at=self.end + timedelta(days=1),
+            ends_at=self.end + timedelta(days=2),
+        )
+        issue = record_issue(
+            contract_id=next_contract.pk,
+            issued_at=self.end + timedelta(days=1),
+            mileage_at_issue=1050,
+            fuel_level_at_issue=Decimal("70.00"),
+        )
+        self.assertEqual(issue.contract_id, next_contract.pk)
+
+    def test_issue_remains_blocked_after_planned_end_before_actual_return(self):
+        contract = create_rental_contract(
+            customer_id=self.customer.pk,
+            vehicle_id=self.vehicle.pk,
+            starts_at=self.start - timedelta(days=2),
+            ends_at=self.start - timedelta(days=1),
+        )
+        record_issue(
+            contract_id=contract.pk,
+            issued_at=self.start - timedelta(days=2),
+            mileage_at_issue=1000,
+            fuel_level_at_issue=Decimal("80.00"),
+        )
+
+        repeated = create_rental_contract(
+            customer_id=self.customer.pk,
+            vehicle_id=self.vehicle.pk,
+            starts_at=self.start,
+            ends_at=self.end,
+        )
+        with self.assertRaisesRegex(ValidationError, "фактический возврат"):
+            record_issue(
+                contract_id=repeated.pk,
+                issued_at=self.start,
+                mileage_at_issue=1000,
+                fuel_level_at_issue=Decimal("80.00"),
+            )
+
     def test_return_at_issue_time_is_rejected_without_partial_writes(self):
         contract = create_rental_contract(
             customer_id=self.customer.pk,
