@@ -804,6 +804,9 @@ class RoleAndDataAccessTests(TestCase):
         self.assertEqual(self.employee.profile.role, UserProfile.Role.EMPLOYEE)
 
     def test_superuser_has_administrator_role_even_with_stale_profile(self):
+        self.admin.is_superuser = True
+        self.admin.is_staff = True
+        self.admin.save(update_fields=("is_superuser", "is_staff"))
         self.admin.profile.role = UserProfile.Role.CUSTOMER
         self.admin.profile.save(update_fields=("role",))
         self.client.force_login(self.admin)
