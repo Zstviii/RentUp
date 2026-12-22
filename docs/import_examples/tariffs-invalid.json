@@ -1,0 +1,8 @@
+[
+  {
+    "name": "Неверный тариф",
+    "vehicle_class": "economy",
+    "daily_rate": "не число",
+    "hourly_rate": "120.00"
+  }
+]
