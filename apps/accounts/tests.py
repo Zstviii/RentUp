@@ -803,6 +803,13 @@ class RoleAndDataAccessTests(TestCase):
         self.employee.profile.refresh_from_db()
         self.assertEqual(self.employee.profile.role, UserProfile.Role.EMPLOYEE)
 
+        self.client.force_login(self.employee)
+        self.assertEqual(
+            self.client.get(reverse("accounts:admin_users")).status_code,
+            403,
+        )
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
+
     def test_superuser_has_administrator_role_even_with_stale_profile(self):
         self.admin.is_superuser = True
         self.admin.is_staff = True
