@@ -190,6 +190,28 @@ class AuditJournalTests(TestCase):
         self.assertNotContains(response, "last_name")
         self.assertNotContains(response, "first_name")
 
+    def test_bulk_operation_audit_uses_vehicle_and_tariff_labels(self):
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.BULK_VEHICLE_STATUS,
+            object_type="vehicle",
+            object_label="Массовое состояние автомобилей",
+            new_values={"vehicle_status": "maintenance"},
+        )
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.BULK_TARIFF_STATUS,
+            object_type="tariff",
+            object_label="Массовая активность тарифов",
+            new_values={"tariff_is_active": False},
+        )
+
+        response = self.client.get(reverse("audit:list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Статус автомобиля")
+        self.assertContains(response, "На обслуживании")
+        self.assertContains(response, "Активность тарифа")
+        self.assertContains(response, "Неактивен")
+
     def test_login_activity_does_not_show_username_as_a_change(self):
         entry = record_user_activity(
             action=AuditEntry.Action.LOGIN_SUCCESS,

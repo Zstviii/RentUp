@@ -463,7 +463,7 @@ class FleetInterfaceTests(TestCase):
             actor=self.admin,
         )
         self.assertEqual(entry.result, AuditEntry.Result.FAILURE)
-        self.assertEqual(entry.new_values["status"], "invalid")
+        self.assertEqual(entry.new_values["vehicle_status"], "invalid")
         self.assertTrue(entry.message)
 
     def test_customer_cannot_run_bulk_vehicle_operation(self):
@@ -597,7 +597,7 @@ class FleetInterfaceTests(TestCase):
         )
         self.assertEqual(entry.result, AuditEntry.Result.FAILURE)
         self.assertIn("true или false", entry.message)
-        self.assertEqual(entry.new_values["is_active"], "perhaps")
+        self.assertEqual(entry.new_values["tariff_is_active"], "perhaps")
 
     def test_customer_cannot_run_bulk_tariff_operation(self):
         self.client.force_login(self.customer)

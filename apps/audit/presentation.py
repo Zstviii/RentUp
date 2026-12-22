@@ -20,6 +20,10 @@ FIELD_LABELS = {
     "username": "Логин",
     "role": "Роль",
     "is_active": "Статус учётной записи",
+    "tariff_is_active": "Активность тарифа",
+    "selected": "Выбрано объектов",
+    "success": "Успешно обработанные объекты",
+    "rejected": "Отклонённые объекты",
     "verification_status": "Проверка учётной записи",
     "customer_id": "Клиент",
     "vehicle_id": "Автомобиль",
@@ -109,6 +113,8 @@ def _format_value(key, value):
 
     if key == "is_active" and isinstance(value, bool):
         return "Активна" if value else "Заблокирована"
+    if key == "tariff_is_active" and isinstance(value, bool):
+        return "Активен" if value else "Неактивен"
     if isinstance(value, bool):
         return "Да" if value else "Нет"
 

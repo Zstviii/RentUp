@@ -281,7 +281,7 @@ def bulk_vehicle_status(request):
             object_type="vehicle",
             object_label=object_label,
             reason=reason,
-            values={"status": status, "selected": len(vehicle_ids)},
+            values={"vehicle_status": status, "selected": len(vehicle_ids)},
         )
         messages.error(request, reason)
         return redirect("fleet:list")
@@ -298,7 +298,7 @@ def bulk_vehicle_status(request):
             object_type="vehicle",
             object_label=object_label,
             reason=reason,
-            values={"status": status, "selected": len(vehicle_ids)},
+            values={"vehicle_status": status, "selected": len(vehicle_ids)},
         )
         messages.error(request, reason)
         return redirect("fleet:list")
@@ -315,7 +315,7 @@ def bulk_vehicle_status(request):
         message=f"Отклонено объектов: {len(rejected)}." if rejected else "",
         actor=request.user,
         new_values={
-            "status": status,
+            "vehicle_status": status,
             "selected": len(vehicle_ids),
             "success": [item["id"] for item in success],
             "rejected": [
@@ -367,7 +367,10 @@ def bulk_tariff_status(request):
             object_type="tariff",
             object_label=object_label,
             reason=reason,
-            values={"is_active": request.POST.get("is_active", ""), "selected": len(tariff_ids)},
+            values={
+                "tariff_is_active": request.POST.get("is_active", ""),
+                "selected": len(tariff_ids),
+            },
         )
         messages.error(request, reason)
         return redirect("fleet:tariff_list")
@@ -381,7 +384,7 @@ def bulk_tariff_status(request):
             object_type="tariff",
             object_label=object_label,
             reason=reason,
-            values={"is_active": is_active, "selected": len(tariff_ids)},
+            values={"tariff_is_active": is_active, "selected": len(tariff_ids)},
         )
         messages.error(request, reason)
         return redirect("fleet:tariff_list")
@@ -398,7 +401,7 @@ def bulk_tariff_status(request):
             object_type="tariff",
             object_label=object_label,
             reason=reason,
-            values={"is_active": is_active, "selected": len(tariff_ids)},
+            values={"tariff_is_active": is_active, "selected": len(tariff_ids)},
         )
         messages.error(request, reason)
         return redirect("fleet:tariff_list")
@@ -415,7 +418,7 @@ def bulk_tariff_status(request):
         message=f"Отклонено объектов: {len(rejected)}." if rejected else "",
         actor=request.user,
         new_values={
-            "is_active": is_active,
+            "tariff_is_active": is_active,
             "selected": len(tariff_ids),
             "success": [item["id"] for item in success],
             "rejected": [
