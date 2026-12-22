@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "apps.audit.apps.AuditConfig",
     "apps.analytics.apps.AnalyticsConfig",
     "apps.imports.apps.ImportsConfig",
+    "apps.backups.apps.BackupsConfig",
     "apps.clients.apps.ClientsConfig",
     "apps.fleet.apps.FleetConfig",
     "apps.contracts.apps.ContractsConfig",

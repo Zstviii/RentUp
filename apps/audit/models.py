@@ -28,6 +28,8 @@ class AuditEntry(models.Model):
         DATA_IMPORTED = "data_imported", "Импорт данных"
         BULK_VEHICLE_STATUS = "bulk_vehicle_status", "Массовое состояние автомобилей"
         BULK_TARIFF_STATUS = "bulk_tariff_status", "Массовая активность тарифов"
+        BACKUP_CREATED = "backup_created", "Создание резервной копии"
+        BACKUP_RESTORED = "backup_restored", "Восстановление резервной копии"
 
     class Result(models.TextChoices):
         SUCCESS = "success", "Успешно"

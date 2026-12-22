@@ -33,6 +33,9 @@
                                     <a href="{% url 'accounts:admin_users' %}"
                                        class="{% if current_namespace == 'accounts' and current_url != 'profile' and current_url != 'password' and current_url != 'login' and current_url != 'register' and current_url != 'logout' and current_url != 'verification' and current_url != 'verification_queue' %}nav-current{% endif %}"
                                        {% if current_namespace == 'accounts' and current_url != 'profile' and current_url != 'password' and current_url != 'login' and current_url != 'register' and current_url != 'logout' and current_url != 'verification' and current_url != 'verification_queue' %}aria-current="page"{% endif %}>Пользователи</a>
+                                    <a href="{% url 'backups:list' %}"
+                                       class="{% if current_namespace == 'backups' %}nav-current{% endif %}"
+                                       {% if current_namespace == 'backups' %}aria-current="page"{% endif %}>Резервные копии</a>
                                 {% endif %}
                                 {% if user_role == "administrator" or user_role == "manager" %}
                                     <a href="{% url 'accounts:verification_queue' %}"

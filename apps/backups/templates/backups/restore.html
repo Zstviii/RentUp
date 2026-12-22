@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Восстановление — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">Опасная операция</p><h1>Восстановление базы данных</h1></div>
+</section>
+<section class="panel">
+    <p>Вы выбрали копию: <strong>{{ filename }}</strong></p>
+    <p>Перед восстановлением будет автоматически создана резервная копия текущего состояния.</p>
+    <p>Повреждённые копии восстановлению не подлежат.</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="confirmed" value="yes">
+        <button class="button button-primary" type="submit" onclick="return confirm('Подтвердить восстановление базы данных из выбранной копии?');">Подтвердить восстановление</button>
+    </form>
+</section>
+{% endblock %}

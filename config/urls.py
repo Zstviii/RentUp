@@ -13,4 +13,5 @@ urlpatterns = [
     path("activity/", include("apps.audit.urls")),
     path("analytics/", include("apps.analytics.urls")),
     path("imports/", include("apps.imports.urls")),
+    path("backups/", include("apps.backups.urls")),
 ]

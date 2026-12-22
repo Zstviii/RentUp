@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Резервные копии — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">Защита данных</p><h1>Резервные копии</h1></div>
+    <form method="post" action="{% url 'backups:create' %}">
+        {% csrf_token %}
+        <button class="button button-primary" type="submit">Создать резервную копию</button>
+    </form>
+</section>
+<section class="panel table-wrap">
+    <table>
+        <thead><tr><th>Файл</th><th>Дата и время</th><th>Размер</th><th>Проверка</th><th>Действие</th></tr></thead>
+        <tbody>
+        {% for backup in backups %}
+            <tr>
+                <td>{{ backup.filename }}</td>
+                <td>{{ backup.created_at|date:"d.m.Y H:i:s" }}</td>
+                <td>{{ backup.size }} байт</td>
+                <td>{% if backup.valid %}Корректна{% else %}Ошибка: {{ backup.reason }}{% endif %}</td>
+                <td>{% if backup.valid %}<a class="button button-secondary" href="{% url 'backups:restore' backup.filename %}">Восстановить</a>{% endif %}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="5" class="muted">Резервные копии не найдены.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endblock %}
