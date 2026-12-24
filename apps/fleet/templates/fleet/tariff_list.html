@@ -11,6 +11,10 @@
     </div>
 </section>
 <section class="panel">
+    <div class="section-heading">
+        <h2>Список тарифов</h2>
+        <span class="result-count">Найдено: {{ tariffs|length }}</span>
+    </div>
     <form method="post" action="{% url 'fleet:bulk_tariff_status' %}" id="tariff-bulk-form">
         {% csrf_token %}
         <input type="hidden" name="confirmed" value="yes">
@@ -34,7 +38,16 @@
                 <thead><tr><th><input type="checkbox" id="tariff-select-toggle" aria-label="Выбрать все тарифы"></th><th>Название</th><th>Класс</th><th>Сутки</th><th>Час</th><th>Просрочка</th><th>Топливо</th><th>Статус</th></tr></thead>
                 <tbody>
                 {% for tariff in tariffs %}
-                    <tr><td><input type="checkbox" name="tariff_ids" value="{{ tariff.pk }}" class="tariff-checkbox" aria-label="Выбрать {{ tariff.name }}"></td><td><a href="{% url 'fleet:tariff_detail' tariff.pk %}">{{ tariff.name }}</a></td><td>{{ tariff.vehicle_class }}</td><td>{{ tariff.daily_rate }} ₽</td><td>{{ tariff.hourly_rate }} ₽</td><td>{{ tariff.late_fee_per_hour }} ₽/ч</td><td>{{ tariff.fuel_fee_per_percent }} ₽/%</td><td>{% if tariff.is_active %}Активен{% else %}Неактивен{% endif %}</td></tr>
+                    <tr>
+                        <td><input type="checkbox" name="tariff_ids" value="{{ tariff.pk }}" class="tariff-checkbox" aria-label="Выбрать {{ tariff.name }}"></td>
+                        <td><a class="table-link" href="{% url 'fleet:tariff_detail' tariff.pk %}">{{ tariff.name }}</a></td>
+                        <td>{{ tariff.class_label }}</td>
+                        <td>{{ tariff.daily_rate }} ₽</td>
+                        <td>{{ tariff.hourly_rate }} ₽</td>
+                        <td>{{ tariff.late_fee_per_hour }} ₽/ч</td>
+                        <td>{{ tariff.fuel_fee_per_percent }} ₽/%</td>
+                        <td><span class="status-pill {% if tariff.is_active %}status-approved{% else %}status-draft{% endif %}">{% if tariff.is_active %}Активен{% else %}Неактивен{% endif %}</span></td>
+                    </tr>
                 {% empty %}
                     <tr><td colspan="8" class="muted">Тарифы не найдены.</td></tr>
                 {% endfor %}

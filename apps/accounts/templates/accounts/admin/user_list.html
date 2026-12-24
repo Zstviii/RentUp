@@ -76,7 +76,7 @@
                             <td>
                                 <form method="post" action="{% url 'accounts:admin_user_role' row.profile.user.pk %}" class="stack-form compact-form">
                                     {% csrf_token %}
-                                    <label>Роль {{ row.form.role }}</label>
+                                    <label><span class="visually-hidden">Роль пользователя {{ row.profile.user.username }}</span>{{ row.form.role }}</label>
                                     <button class="button button-secondary" type="submit">Сохранить</button>
                                 </form>
                             </td>
@@ -89,7 +89,7 @@
                                 {% if row.profile.user.is_active %}
                                     <form method="post" action="{% url 'accounts:admin_user_block' row.profile.user.pk %}" onsubmit="return confirm('Заблокировать аккаунт {{ row.profile.user.username }}?');">
                                         {% csrf_token %}
-                                        <button class="button button-quiet" type="submit">Заблокировать</button>
+                                        <button class="button button-danger" type="submit">Заблокировать</button>
                                     </form>
                                 {% else %}
                                     <form method="post" action="{% url 'accounts:admin_user_unblock' row.profile.user.pk %}">

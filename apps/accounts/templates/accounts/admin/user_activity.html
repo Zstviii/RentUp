@@ -23,7 +23,7 @@
                             <td>{{ entry.created_at|date:"d.m.Y H:i:s" }}</td>
                             <td>{{ entry.get_action_display }}</td>
                             <td>{{ entry.object_label }}{% if entry.object_id %}<small>ID {{ entry.object_id }}</small>{% endif %}</td>
-                            <td>{{ entry.get_result_display }}</td>
+                            <td><span class="status-pill status-{{ entry.result }}">{{ entry.get_result_display }}</span></td>
                             <td>{{ entry.message|default:"—" }}</td>
                         </tr>
                     {% endfor %}

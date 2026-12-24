@@ -19,7 +19,7 @@
                 <td>{{ backup.filename }}</td>
                 <td>{{ backup.created_at|date:"d.m.Y H:i:s" }}</td>
                 <td>{{ backup.size }} байт</td>
-                <td>{% if backup.valid %}Корректна{% else %}Ошибка: {{ backup.reason }}{% endif %}</td>
+                <td>{% if backup.valid %}<span class="status-pill status-success">Корректна</span>{% else %}<span class="status-pill status-failure">Ошибка</span> {{ backup.reason }}{% endif %}</td>
                 <td>{% if backup.valid %}<a class="button button-secondary" href="{% url 'backups:restore' backup.filename %}">Восстановить</a>{% endif %}</td>
             </tr>
         {% empty %}

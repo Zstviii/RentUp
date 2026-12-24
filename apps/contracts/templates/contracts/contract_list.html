@@ -6,7 +6,7 @@
 <section class="page-heading">
     <div>
         <p class="eyebrow">Аренда</p>
-        <h1>Договоры</h1>
+        <h1>{% if user_role == "customer" %}Мои договоры{% else %}Договоры{% endif %}</h1>
         <p class="muted">Бронирования, выдачи и возвраты автомобилей.</p>
     </div>
 </section>
@@ -72,7 +72,7 @@
                                 <td><a href="{% url 'accounts:customer_detail' user_id=contract.customer_id %}">{{ contract.customer.get_full_name|default:contract.customer.username }}</a></td>
                             {% endif %}
                             <td>{{ contract.vehicle }}</td>
-                            <td>{{ contract.starts_at|date:"d.m.Y H:i" }} — {{ contract.ends_at|date:"d.m.Y H:i" }}</td>
+                            <td><time>{{ contract.starts_at|date:"d.m.Y H:i" }}</time><small>до {{ contract.ends_at|date:"d.m.Y H:i" }}</small></td>
                             <td><span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span></td>
                             <td>{{ contract.estimated_amount }} ₽</td>
                         </tr>

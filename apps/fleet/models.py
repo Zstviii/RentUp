@@ -59,8 +59,12 @@ class Tariff(models.Model):
         self.full_clean()
         return super().save(*args, **kwargs)
 
+    @property
+    def class_label(self):
+        return vehicle_class_label(self.vehicle_class)
+
     def __str__(self):
-        return f"{self.name} — {vehicle_class_label(self.vehicle_class)}"
+        return f"{self.name} — {self.class_label}"
 
 
 class Vehicle(models.Model):

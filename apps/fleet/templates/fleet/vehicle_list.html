@@ -4,7 +4,7 @@
 
 {% block content %}
 <section class="page-heading">
-    <div><p class="eyebrow">Парковые ресурсы</p><h1>Автомобили</h1></div>
+    <div><p class="eyebrow">Автопарк</p><h1>Автомобили</h1></div>
     <div class="form-actions">
         {% if user_role == "administrator" or user_role == "manager" %}
             <a class="button button-secondary" href="{% url 'fleet:archive' %}">Архив автомобилей</a>
@@ -15,6 +15,10 @@
 </section>
 {% include 'fleet/_vehicle_filters.html' %}
 <section class="panel">
+    <div class="section-heading">
+        <h2>Список автомобилей</h2>
+        <span class="result-count">Найдено: {{ vehicles|length }}</span>
+    </div>
     <form method="post" action="{% url 'fleet:bulk_vehicle_status' %}" id="vehicle-bulk-form">
         {% csrf_token %}
         <input type="hidden" name="confirmed" value="yes">
@@ -38,7 +42,16 @@
                 <thead><tr><th><input type="checkbox" id="vehicle-select-toggle" aria-label="Выбрать все автомобили"></th><th>Номер</th><th>Марка и модель</th><th>VIN</th><th>Класс</th><th>Тариф</th><th>Состояние</th>{% if user_role != "employee" %}<th>Действие</th>{% endif %}</tr></thead>
                 <tbody>
                 {% for vehicle in vehicles %}
-                    <tr><td><input type="checkbox" name="vehicle_ids" value="{{ vehicle.pk }}" class="vehicle-checkbox" aria-label="Выбрать {{ vehicle.registration_number }}"></td><td><a href="{% url 'fleet:detail' vehicle.pk %}">{{ vehicle.registration_number }}</a></td><td>{{ vehicle.make }} {{ vehicle.model }}</td><td>{{ vehicle.vin }}</td><td>{{ vehicle.class_label }}</td><td>{{ vehicle.tariff.name }}</td><td>{{ vehicle.get_status_display }}</td>{% if user_role != "employee" %}<td><a class="button button-secondary" href="{% url 'fleet:archive_vehicle' vehicle.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">В архив</a></td>{% endif %}</tr>
+                    <tr>
+                        <td><input type="checkbox" name="vehicle_ids" value="{{ vehicle.pk }}" class="vehicle-checkbox" aria-label="Выбрать {{ vehicle.registration_number }}"></td>
+                        <td><a class="table-link" href="{% url 'fleet:detail' vehicle.pk %}">{{ vehicle.registration_number }}</a></td>
+                        <td>{{ vehicle.make }} {{ vehicle.model }}</td>
+                        <td>{{ vehicle.vin }}</td>
+                        <td>{{ vehicle.class_label }}</td>
+                        <td>{{ vehicle.tariff.name }}</td>
+                        <td><span class="status-pill status-{{ vehicle.status }}">{{ vehicle.get_status_display }}</span></td>
+                        {% if user_role != "employee" %}<td><a class="button button-secondary" href="{% url 'fleet:archive_vehicle' vehicle.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">В архив</a></td>{% endif %}
+                    </tr>
                 {% empty %}
                     <tr><td colspan="{% if user_role == 'employee' %}7{% else %}8{% endif %}" class="muted">Автомобили не найдены.</td></tr>
                 {% endfor %}

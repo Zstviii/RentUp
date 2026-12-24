@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}RentUp{% endblock %}</title>
     <script>document.documentElement.classList.add("js");</script>
-    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261224-6">
+    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261224-7">
 </head>
 <body>
     <header class="site-header">
@@ -144,6 +144,21 @@
                 }
             });
 
+            // Keep the original column order and labels, including role-specific columns.
+            document.querySelectorAll(".table-wrap table").forEach(table => {
+                if (table.tHead?.rows.length !== 1 || !table.tBodies.length) return;
+                const headers = Array.from(table.tHead.rows[0].cells);
+                const rows = Array.from(table.tBodies[0].rows);
+                if (!rows.length || rows.some(row => row.cells.length !== headers.length)) return;
+                const labels = headers.map(header => header.textContent.trim() || "Выбрать");
+                rows.forEach(row => {
+                    Array.from(row.cells).forEach((cell, index) => {
+                        cell.dataset.label = labels[index];
+                    });
+                });
+                table.classList.add("card-table");
+            });
+
             const updateTableScrollability = () => {
                 tableWrappers.forEach((wrapper) => {
                     const isScrollable =
@@ -169,6 +184,7 @@
                 closeMobileNavigation();
                 filterDisclosures.forEach(disclosure => {
                     disclosure.open = !mobileNavigation.matches || !!disclosure.querySelector(".field-invalid");
+                    disclosure.classList.toggle("has-filters", !!location.search);
                 });
                 updateTableScrollability();
             };

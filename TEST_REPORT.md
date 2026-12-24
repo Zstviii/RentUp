@@ -2,6 +2,10 @@
 
 Дата обновления — 24 декабря 2026 года.
 
+## КТ-77 — Адаптировать таблицы, фильтры и проверку регистраций — 24 декабря 2026 года
+
+Ветка dev. Команда `PYTHONPATH=/tmp/rucheck24 .venv/bin/python manage.py test --settings=qa -v2` обнаружила 203 теста. Выполнены и пройдены 197, ошибок нет. Пропущены четыре проверки резервных копий PostgreSQL и две проверки конкурентных операций. Временные настройки qa используют SQLite в памяти без миграций и ExclusionConstraint, с ускоренным хешированием. `.venv/bin/python manage.py check` и `git diff --check` прошли. `PYTHONPATH=/tmp/rucheck24 .venv/bin/python manage.py makemigrations --check --dry-run --settings=qa` не обнаружила изменений схемы. Обход `PYTHONPATH=.:/tmp/rucheck24 DJANGO_SETTINGS_MODULE=qa .venv/bin/python /tmp/rucheck24/checkui.py` охватил 72 сочетания страницы и роли, включая гостя.
+
 ## КТ-76 — Обновить рабочую главную и аналитику проката — 24 декабря 2026 года
 
 Ветка dev. Команда `PYTHONPATH=/tmp/rucheck24 .venv/bin/python manage.py test --settings=qa -v2` обнаружила 203 теста. Выполнены и пройдены 197, ошибок нет. Пропущены четыре проверки резервных копий PostgreSQL и две проверки конкурентных операций. Временные настройки qa используют SQLite в памяти без миграций и ExclusionConstraint, с ускоренным хешированием. `.venv/bin/python manage.py check` и `git diff --check` прошли. Проверены разделение списка по статусу и доступ сотрудника только к своим договорам. Временный сценарий `PYTHONPATH=.:/tmp/rucheck24 DJANGO_SETTINGS_MODULE=qa .venv/bin/python /tmp/rucheck24/checkui.py` обошёл доступные ссылки четырёх ролей и гостя на демо-данных.
