@@ -1988,3 +1988,107 @@ td .compact-form select { min-height: 38px; padding-block: 6px; }
     .profile-identity .profile-avatar { float: left; margin: 0 14px 8px 0; width: 46px; height: 46px; font-size: 22px; }
     .profile-security { padding: 16px 20px; }
 }
+
+/* Rental and fleet editors */
+.editor-panel {
+    counter-reset: group;
+    padding: clamp(18px, 3vw, 32px);
+}
+
+.editor-section {
+    border: 0;
+    min-width: 0;
+    margin: 0;
+    padding: 0 0 26px;
+}
+
+.editor-section legend, .editor-panel .service-picker legend {
+    padding: 0;
+    margin: 0 0 16px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.editor-section legend::before, .editor-panel .service-picker legend::before {
+    counter-increment: group;
+    content: counter(group);
+    display: inline-grid;
+    place-items: center;
+    margin-right: 10px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--green-soft);
+    color: var(--green-dark);
+    font-size: 14px;
+}
+
+.editor-panel .service-picker { margin-top: 0; min-width: 0; }
+.editor-panel .field-customer, .editor-panel .field-status,
+#vehicle-availability-message, .field-condition_notes, .field-needs_maintenance { grid-column: 1 / -1; }
+#vehicle-availability-message {
+    margin-top: -6px;
+    padding: 10px 14px;
+    background: var(--green-soft);
+    color: var(--green-dark);
+    border-radius: 10px;
+}
+
+.checkbox-option { cursor: pointer; }
+.checkbox-option:has(:checked) { background: var(--green-soft); border-color: #70a28e; }
+.checkbox-option input { flex-shrink: 0; }
+.form-field input, .form-field textarea, .form-field select { min-width: 0; max-width: 100%; }
+.editor-panel .form-actions, .delete-form {
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+}
+
+.delete-form { margin-top: 24px; }
+.notice-error { color: var(--red); background: #fff3ef; border-color: #f2cdbe; }
+.notice-error p:last-child { margin: 0; }
+.contract-summary {
+    display: grid;
+    grid-template-columns: 1.5fr repeat(3, 1fr);
+    gap: 18px;
+    padding: clamp(18px, 3vw, 28px);
+    margin: 0 0 18px;
+    border-radius: 18px;
+    color: white;
+    background: linear-gradient(110deg, #103e32, #1e6751);
+    overflow-wrap: anywhere;
+}
+
+.contract-summary dt { font-size: 13px; color: #cff0dd; }
+.contract-summary dd { margin: 6px 0 0; font-weight: 600; font-size: 17px; }
+.contract-summary strong { color: #c5f9bb; }
+.workflow-panel { border-left: 4px solid #35916c; }
+.workflow-panel .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.workflow-panel:has(.field-damage_charges) .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.timeline { list-style: none; border-left: 2px solid var(--line); margin-left: 7px; padding-left: 18px; }
+.timeline li { position: relative; overflow-wrap: anywhere; }
+.timeline li::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: -24px;
+    width: 10px;
+    height: 10px;
+    background: var(--green);
+    box-shadow: 0 0 0 4px var(--green-soft);
+    border-radius: 50%;
+}
+
+@media (max-width: 960px) {
+    .contract-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+    .workflow-panel .form-grid, .workflow-panel:has(.field-damage_charges) .form-grid { grid-template-columns: minmax(0, 1fr); }
+    .timeline time { display: block; margin-left: 0; }
+}
+
+@media (max-width: 500px) {
+    .contract-summary { grid-template-columns: 1fr; gap: 12px; }
+    .contract-summary dd { margin-top: 0; }
+}

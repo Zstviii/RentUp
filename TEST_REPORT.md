@@ -2,6 +2,10 @@
 
 Дата обновления — 24 декабря 2026 года.
 
+## КТ-79 — Сгруппировать поля договоров, автомобилей и тарифов — 24 декабря 2026 года
+
+Ветка dev. Команда `PYTHONPATH=/tmp/rucheck24 .venv/bin/python manage.py test --settings=qa -v2` обнаружила 203 теста. Выполнены и пройдены 197, ошибок нет. Пропущены четыре проверки резервных копий PostgreSQL и две проверки конкурентных операций. Временные настройки qa используют SQLite в памяти без миграций и ExclusionConstraint, с ускоренным хешированием. `.venv/bin/python manage.py check` и `git diff --check` прошли. Договоры, автомобили и тарифы открыты на тестовых данных через `PYTHONPATH=.:/tmp/rucheck24 DJANGO_SETTINGS_MODULE=qa .venv/bin/python /tmp/rucheck24/checkui.py`. Сохранены идентификаторы полей для проверки доступности автомобилей.
+
 ## КТ-78 — Обновить вход, регистрацию и карточки аккаунтов — 24 декабря 2026 года
 
 Ветка dev. Команда `PYTHONPATH=/tmp/rucheck24 .venv/bin/python manage.py test --settings=qa -v2` обнаружила 203 теста. Выполнены и пройдены 197, ошибок нет. Пропущены четыре проверки резервных копий PostgreSQL и две проверки конкурентных операций. Временные настройки qa используют SQLite в памяти без миграций и ExclusionConstraint, с ускоренным хешированием. `.venv/bin/python manage.py check` и `git diff --check` прошли. Повторный обход `PYTHONPATH=.:/tmp/rucheck24 DJANGO_SETTINGS_MODULE=qa .venv/bin/python /tmp/rucheck24/checkui.py` охватил четыре роли и страницы входа и регистрации. Условия видимости проверены по шаблонам.

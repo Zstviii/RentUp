@@ -3,6 +3,7 @@
 {% block title %}{% if action == "archive" %}Архивирование{% else %}Восстановление{% endif %} автомобиля — RentUp{% endblock %}
 
 {% block content %}
+<div class="form-page">
 <div class="breadcrumbs"><a href="{% url 'fleet:list' %}">Автопарк</a><span>/</span><span>{% if action == "archive" %}Архивирование{% else %}Восстановление{% endif %}</span></div>
 <section class="page-heading">
     <div>
@@ -10,7 +11,8 @@
         <h1>{{ vehicle.make }} {{ vehicle.model }} — {{ vehicle.registration_number }}</h1>
     </div>
 </section>
-<section class="panel">
+<section class="panel decision-panel">
+    <h2>{% if action == "archive" %}Переместить автомобиль в архив?{% else %}Вернуть автомобиль в автопарк?{% endif %}</h2>
     {% if action == "archive" %}
         <p>Автомобиль будет исключён из рабочих списков и недоступен для оформления новых договоров. История договоров и операций сохранится.</p>
         <p class="muted">Архивировать можно только автомобиль без действующих договоров в статусах «Подтверждён» или «В аренде».</p>
@@ -32,4 +34,5 @@
         </div>
     </form>
 </section>
+</div>
 {% endblock %}

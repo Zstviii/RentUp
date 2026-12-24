@@ -15,19 +15,22 @@
     {% endif %}
 </section>
 
+<dl class="contract-summary">
+    <div><dt>Автомобиль</dt><dd>{{ contract.vehicle }}</dd></div>
+    <div><dt>Начало</dt><dd>{{ contract.starts_at|date:"d.m.Y H:i" }}</dd></div>
+    <div><dt>Окончание</dt><dd>{{ contract.ends_at|date:"d.m.Y H:i" }}</dd></div>
+    <div><dt>Расчётная сумма</dt><dd><strong>{{ contract.estimated_amount }} ₽</strong></dd></div>
+</dl>
+
 <section class="detail-grid">
     <article class="panel">
         <h2>Условия аренды</h2>
         <dl class="detail-list">
             <div><dt>Клиент</dt><dd>{{ contract.customer.get_full_name|default:contract.customer.username }}</dd></div>
             <div><dt>Телефон</dt><dd>{{ contract.customer.profile.phone }}</dd></div>
-            <div><dt>Автомобиль</dt><dd>{{ contract.vehicle }}</dd></div>
             <div><dt>Тариф</dt><dd>{{ contract.tariff.name }}</dd></div>
-            <div><dt>Начало</dt><dd>{{ contract.starts_at|date:"d.m.Y H:i" }}</dd></div>
-            <div><dt>Окончание</dt><dd>{{ contract.ends_at|date:"d.m.Y H:i" }}</dd></div>
             <div><dt>Залог</dt><dd>{{ contract.deposit }} ₽</dd></div>
             <div><dt>Скидка</dt><dd>{{ contract.discount_amount }} ₽</dd></div>
-            <div><dt>Расчётная сумма</dt><dd><strong>{{ contract.estimated_amount }} ₽</strong></dd></div>
         </dl>
     </article>
 
@@ -52,12 +55,10 @@
         <div class="section-heading"><div><p class="eyebrow">Следующий шаг</p><h2>Выдача автомобиля</h2></div></div>
         <form method="post" novalidate>
             {% csrf_token %}<input type="hidden" name="action" value="issue">
+            {{ issue_form.non_field_errors }}
             <div class="form-grid">
                 {% for field in issue_form %}
-                    <div class="form-field{% if field.errors %} field-invalid{% endif %}">
-                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
-                        {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
-                    </div>
+                    {% include "_field.html" %}
                 {% endfor %}
             </div>
             <div class="form-actions"><button class="button button-primary" type="submit">Записать выдачу</button></div>
@@ -69,12 +70,10 @@
         {% if issue %}<p class="muted">Выдан {{ issue.issued_at|date:"d.m.Y H:i" }}, пробег {{ issue.mileage_at_issue }} км, топливо {{ issue.fuel_level_at_issue }}%.</p>{% endif %}
         <form method="post" novalidate>
             {% csrf_token %}<input type="hidden" name="action" value="return">
+            {{ return_form.non_field_errors }}
             <div class="form-grid">
                 {% for field in return_form %}
-                    <div class="form-field{% if field.errors %} field-invalid{% endif %}">
-                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
-                        {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
-                    </div>
+                    {% include "_field.html" %}
                 {% endfor %}
             </div>
             <div class="form-actions"><button class="button button-primary" type="submit">Сохранить возврат</button></div>
