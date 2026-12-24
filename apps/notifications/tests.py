@@ -77,6 +77,37 @@ class NotificationTests(TestCase):
         self.assertContains(response, "Личное уведомление")
         self.assertNotContains(response, "Чужое уведомление")
 
+    def test_read_one_preserves_other_events_and_first_read_time(self):
+        self.client.force_login(self.customer)
+        first, second, foreign = [
+            Notification.objects.create(
+                user=owner, title="Событие", message="Аренда",
+                event_type=Notification.EventType.CONTRACT_CREATED,
+            )
+            for owner in (self.customer, self.customer, self.other_customer)
+        ]
+        url = reverse("notifications:read", args=[first.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(
+            self.client.post(reverse("notifications:read", args=[foreign.pk])).status_code,
+            404,
+        )
+        response = self.client.post(url, follow=True)
+        self.assertNotContains(response, f'action="{url}"')
+        self.assertContains(response, "Отметить прочитанным", count=1)
+        self.assertEqual(response.context["unread_count"], 1)
+        first.refresh_from_db()
+        self.assertTrue(first.is_read)
+        self.assertIsNotNone(first.read_at)
+        read_at = first.read_at
+        self.client.post(url)
+        first.refresh_from_db()
+        self.assertEqual(first.read_at, read_at)
+        for item in (second, foreign):
+            item.refresh_from_db()
+            self.assertFalse(item.is_read)
+            self.assertIsNone(item.read_at)
+
     def test_mark_all_read_updates_only_the_current_users_notifications(self):
         owned = Notification.objects.create(
             user=self.customer,

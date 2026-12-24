@@ -324,23 +324,53 @@ a:hover {
     font-size: 11px;
 }
 
-.notification-item {
-    padding: 18px 0;
-    border-bottom: 1px solid var(--line);
+.notification-feed {
+    display: grid;
+    gap: 10px;
 }
 
-.notification-item:last-child {
-    border-bottom: 0;
+.notification-item {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 18px;
+    border-radius: 12px;
+    scroll-margin-top: 20px;
+    overflow-wrap: anywhere;
+}
+
+.notification-item > div {
+    flex: 1 1 320px;
+}
+
+.notification-item time {
+    color: #536960;
+    font-size: 13px;
 }
 
 .notification-item h2 {
-    margin: 0;
-    font-size: 19px;
+    margin: 4px 0;
+    font-size: 20px;
+}
+
+.notification-item p {
+    margin: 0 0 6px;
 }
 
 .notification-unread {
-    border-left: 3px solid var(--green);
-    padding-left: 16px;
+    background: #eef6f1;
+}
+
+.notification-unread h2::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 9px;
+    border-radius: 50%;
+    background: var(--green);
 }
 
 .stack-form {

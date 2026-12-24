@@ -19,18 +19,25 @@
 
 <section class="panel">
     {% if notifications %}
-        <div class="record-list">
+        <div class="notification-feed">
             {% for notification in notifications %}
-                <article class="notification-item{% if not notification.is_read %} notification-unread{% endif %}">
-                    <div class="section-heading">
+                <article id="event-{{ notification.pk }}" class="notification-item{% if not notification.is_read %} notification-unread{% endif %}">
+                    <div>
+                        <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d.m.Y · H:i" }}</time>
                         <h2>{{ notification.title }}</h2>
-                        <time class="muted" datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d.m.Y H:i" }}</time>
+                        <p>{{ notification.message }}</p>
+                        {% if notification.contract_id %}
+                            <a class="table-link" href="{% url 'contracts:detail' notification.contract_id %}">Договор №{{ notification.contract_id }} →</a>
+                        {% endif %}
                     </div>
-                    <p>{{ notification.message }}</p>
-                    {% if notification.contract_id %}
-                        <a href="{% url 'contracts:detail' notification.contract_id %}">Договор №{{ notification.contract_id }}</a>
+                    {% if notification.is_read %}
+                        <span class="muted">✓ Прочитано</span>
+                    {% else %}
+                        <form method="post" action="{% url 'notifications:read' notification.pk %}">
+                            {% csrf_token %}
+                            <button class="button button-secondary" type="submit">Отметить прочитанным</button>
+                        </form>
                     {% endif %}
-                    <span class="status-pill">{% if notification.is_read %}Прочитано{% else %}Не прочитано{% endif %}</span>
                 </article>
             {% endfor %}
         </div>

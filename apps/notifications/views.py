@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
@@ -19,6 +20,18 @@ def notification_list(request):
             "unread_count": notifications.filter(is_read=False).count(),
         },
     )
+
+
+@login_required
+@require_POST
+def mark_read(request, pk):
+    owned = Notification.objects.filter(user=request.user)
+    notification = get_object_or_404(owned, pk=pk)
+    owned.filter(pk=notification.pk, is_read=False).update(
+        is_read=True,
+        read_at=timezone.now(),
+    )
+    return redirect(reverse("notifications:list", fragment=f"event-{pk}"))
 
 
 @login_required
