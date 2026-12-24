@@ -957,24 +957,27 @@ pre {
 }
 
 .audit-changes summary {
+    margin-top: 6px;
+    padding: 4px 0;
     color: var(--green-dark);
     cursor: pointer;
-    line-height: 1.4;
+    font-size: 13px;
+    font-weight: 600;
 }
 
-.audit-changes ul {
+.audit-change {
     display: grid;
-    gap: 7px;
-    margin: 8px 0 0;
-    padding-left: 18px;
-}
-
-.audit-changes li {
+    gap: 2px;
     line-height: 1.4;
 }
 
-.audit-changes li strong {
-    display: block;
+.audit-changes details .audit-change {
+    border-left: 2px solid var(--green-soft);
+    margin-top: 8px;
+    padding-left: 10px;
+}
+
+.audit-change strong {
     color: var(--muted);
     font-size: 12px;
 }

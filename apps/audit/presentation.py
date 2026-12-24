@@ -9,6 +9,7 @@ from apps.contracts.models import RentalContract
 from apps.fleet.models import Vehicle
 
 FIELD_LABELS = {
+    "demo": "Демо",
     "first_name": "Имя",
     "last_name": "Фамилия",
     "phone": "Телефон",

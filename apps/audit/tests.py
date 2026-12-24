@@ -20,10 +20,6 @@ class AuditJournalTests(TestCase):
         user.profile.save(update_fields=("role",))
         self.client.force_login(user)
 
-    def _audit_change_summary(self, html):
-        audit_changes = html.split('<details class="audit-changes">', 1)[1]
-        return audit_changes.split("<summary>", 1)[1].split("</summary>", 1)[0]
-
     def test_document_numbers_are_redacted_recursively(self):
         from apps.audit.services import record_action
 
@@ -247,7 +243,34 @@ class AuditJournalTests(TestCase):
         self.assertNotContains(response, "<strong>Логин</strong>")
         self.assertNotContains(response, "<strong>Логин:</strong>")
 
-    def test_contract_status_summary_shows_only_current_status(self):
+    def test_single_demo_field_has_no_disclosure(self):
+        for action in (AuditEntry.Action.LOGIN_SUCCESS, AuditEntry.Action.USER_REGISTERED):
+            with self.subTest(action=action):
+                AuditEntry.objects.create(
+                    action=action,
+                    object_type="user",
+                    object_label="Демо-аккаунт",
+                    new_values={"demo": True},
+                )
+                response = self.client.get(reverse("audit:list"), {"action": action})
+                self.assertContains(response, "<strong>Демо</strong>", count=1)
+                self.assertContains(response, "<span>Да</span>", count=1)
+                self.assertNotContains(response, "Другие поля")
+
+    def test_removed_field_is_shown_once_without_disclosure(self):
+        AuditEntry.objects.create(
+            action=AuditEntry.Action.PROFILE_UPDATED,
+            object_type="user",
+            object_label="Профиль",
+            previous_values={"email": "old-address", "first_name": "Иван"},
+            new_values={"first_name": "Иван"},
+        )
+        response = self.client.get(reverse("audit:list"))
+        self.assertContains(response, "old-address → удалено", count=1)
+        self.assertNotContains(response, "<strong>Имя</strong>")
+        self.assertNotContains(response, "Другие поля")
+
+    def test_contract_status_transition_is_visible_before_other_fields(self):
         AuditEntry.objects.create(
             action=AuditEntry.Action.CONTRACT_CREATED,
             object_type="rental_contract",
@@ -263,21 +286,20 @@ class AuditJournalTests(TestCase):
         html = response.content.decode()
 
         self.assertEqual(response.status_code, 200)
-        self.assertRegex(
-            html,
-            r"<summary>\s*<strong>Статус договора:</strong>\s*Закрыт",
-        )
-        summary = self._audit_change_summary(html)
-        self.assertNotIn("и ещё", summary)
-        self.assertIn("В аренде → Закрыт", html)
+        self.assertContains(response, "Статус договора", count=1)
+        self.assertContains(response, "В аренде → Закрыт", count=1)
+        before, after = html.split("<summary>Другие поля (1)</summary>")
+        self.assertIn("В аренде → Закрыт", before)
+        self.assertIn("Расчётная сумма", after)
 
-    def test_user_creation_summary_omits_change_count(self):
+    def test_user_creation_discloses_only_remaining_fields(self):
         AuditEntry.objects.create(
             action=AuditEntry.Action.USER_REGISTERED,
             object_type="user",
             object_label="Пользователь new-account",
             new_values={
                 "username": "new-account",
+                "demo": True,
                 "role": "customer",
             },
         )
@@ -289,12 +311,13 @@ class AuditJournalTests(TestCase):
         html = response.content.decode()
 
         self.assertEqual(response.status_code, 200)
-        summary = self._audit_change_summary(html)
-        self.assertNotIn("и ещё", summary)
-        self.assertIn("Логин", html)
-        self.assertIn("Роль", html)
+        before, after = html.split("<summary>Другие поля (2)</summary>")
+        self.assertEqual(before.count('class="audit-change"'), 1)
+        self.assertEqual(after.count('class="audit-change"'), 2)
+        for label in ("Логин", "Роль", "Демо"):
+            self.assertContains(response, f"<strong>{label}</strong>", count=1)
 
-    def test_verification_status_summary_shows_only_current_status(self):
+    def test_verification_status_is_shown_once(self):
         AuditEntry.objects.create(
             action=AuditEntry.Action.USER_VERIFIED,
             object_type="user",
@@ -307,12 +330,5 @@ class AuditJournalTests(TestCase):
             reverse("audit:list"),
             {"action": AuditEntry.Action.USER_VERIFIED},
         )
-        html = response.content.decode()
-
-        self.assertEqual(response.status_code, 200)
-        summary = self._audit_change_summary(html)
-        self.assertIn("Подтверждён", summary)
-        self.assertNotIn("Ожидает проверки", summary)
-        self.assertNotIn("→", summary)
-        self.assertNotIn("и ещё", summary)
-        self.assertIn("Ожидает проверки → Подтверждён", html)
+        self.assertContains(response, "Ожидает проверки → Подтверждён", count=1)
+        self.assertContains(response, "Подтверждён", count=1)
