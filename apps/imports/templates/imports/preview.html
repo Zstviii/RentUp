@@ -6,12 +6,15 @@
 {% if preview %}
 <section class="page-heading">
     <div><p class="eyebrow">Предварительный просмотр</p><h1>{{ preview.filename }}</h1></div>
+    <a class="button button-secondary" href="{% url 'imports:upload' %}">Выбрать другой файл</a>
 </section>
 <section class="panel">
-    <p>Всего записей: <strong>{{ preview.total }}</strong></p>
-    <p>Будет импортировано: <strong>{{ preview.valid_count }}</strong></p>
-    <p>Ошибок: <strong>{{ preview.rejected_count }}</strong></p>
-    <p>Будет пропущено: <strong>{{ preview.duplicate_count }}</strong></p>
+    <div class="operation-stats">
+        <p>Всего записей: <strong>{{ preview.total }}</strong></p>
+        <p>Будет импортировано: <strong>{{ preview.valid_count }}</strong></p>
+        <p>Ошибок: <strong>{{ preview.rejected_count }}</strong></p>
+        <p>Будет пропущено: <strong>{{ preview.duplicate_count }}</strong></p>
+    </div>
     <div class="table-wrap">
         <table>
             <thead>
@@ -64,22 +67,27 @@
         </nav>
     {% endif %}
     {% if preview.valid %}
-    <form method="post" action="{% url 'imports:confirm' %}">
+    <form class="form-actions" method="post" action="{% url 'imports:confirm' %}">
         {% csrf_token %}
         <input type="hidden" name="file_hash" value="{{ preview.file_hash }}">
         <button class="button button-primary" type="submit">Подтвердить импорт прошедших проверку записей</button>
     </form>
+    {% else %}
+    <p class="notice">Нет строк для добавления. Проверьте файл и загрузите его повторно.</p>
     {% endif %}
 </section>
 {% else %}
 <section class="page-heading">
     <div><p class="eyebrow">Результат импорта</p><h1>{{ result.filename }}</h1></div>
+    <a class="button button-secondary" href="{% url 'imports:upload' %}">Выбрать другой файл</a>
 </section>
 <section class="panel">
-    <p>Всего записей: <strong>{{ result.total }}</strong></p>
-    <p>Успешно обработано: <strong>{{ result.success }}</strong></p>
-    <p>Отклонено: <strong>{{ result.rejected }}</strong></p>
-    <p>Пропущено дубликатов: <strong>{{ result.duplicates }}</strong></p>
+    <div class="operation-stats">
+        <p>Всего записей: <strong>{{ result.total }}</strong></p>
+        <p>Успешно обработано: <strong>{{ result.success }}</strong></p>
+        <p>Отклонено: <strong>{{ result.rejected }}</strong></p>
+        <p>Пропущено дубликатов: <strong>{{ result.duplicates }}</strong></p>
+    </div>
     {% if result.reasons or result.duplicates_reasons %}
     <h2>Причины отказа</h2>
     <div class="table-wrap">

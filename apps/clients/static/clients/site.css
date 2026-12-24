@@ -2092,3 +2092,58 @@ td .compact-form select { min-height: 38px; padding-block: 6px; }
     .contract-summary { grid-template-columns: 1fr; gap: 12px; }
     .contract-summary dd { margin-top: 0; }
 }
+
+/* Import, backups and operation results */
+.upload-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+    gap: 20px;
+}
+.upload-layout .panel { padding: clamp(20px, 3vw, 32px); }
+.upload-layout input[type="file"] {
+    padding: 22px 14px;
+    border: 1px dashed #80ad9c;
+    background: #f6faf7;
+    cursor: pointer;
+}
+.upload-layout input::file-selector-button {
+    cursor: pointer;
+    border: none;
+    padding: 10px 12px;
+    margin-right: 10px;
+    border-radius: 8px;
+    background: var(--green-soft);
+    color: var(--green-dark);
+    font-weight: 600;
+}
+.import-guide { background: var(--green-dark); color: white; }
+.import-guide ol { padding-left: 20px; margin: 0; }
+.import-guide li { padding: 10px 0 10px 8px; }
+.import-guide li::marker { color: #c5f9bb; font-weight: 700; }
+.operation-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+}
+.operation-stats p {
+    margin: 0;
+    background: #f3f7f4;
+    border-radius: 12px;
+    padding: 16px;
+    font-size: 14px;
+}
+.operation-stats p:nth-child(2) { background: var(--green-soft); color: var(--green-dark); }
+.operation-stats strong { display: block; font: bold 30px Georgia, serif; margin-top: 6px; }
+.operation-stats ~ .record-list { margin-bottom: 20px; }
+.restore-panel { border-top: 4px solid var(--red); overflow-wrap: anywhere; }
+.restore-panel h2 { color: var(--red); }
+.restore-panel .button-danger { background: var(--red); color: white; }
+.restore-panel .button-danger:hover { background: #782d2d; }
+
+@media (max-width: 720px) {
+    .upload-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .operation-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .operation-stats p { padding: 12px; overflow-wrap: anywhere; }
+    .operation-stats p:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

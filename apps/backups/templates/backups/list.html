@@ -10,7 +10,12 @@
         <button class="button button-primary" type="submit">Создать резервную копию</button>
     </form>
 </section>
-<section class="panel table-wrap">
+<section class="panel">
+    <div class="section-heading">
+        <h2>Сохранённые копии</h2>
+        <span class="result-count">Всего: {{ backups|length }}</span>
+    </div>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Файл</th><th>Дата и время</th><th>Размер</th><th>Проверка</th><th>Действие</th></tr></thead>
         <tbody>
@@ -18,7 +23,7 @@
             <tr>
                 <td>{{ backup.filename }}</td>
                 <td>{{ backup.created_at|date:"d.m.Y H:i:s" }}</td>
-                <td>{{ backup.size }} байт</td>
+                <td>{{ backup.size|filesizeformat }}</td>
                 <td>{% if backup.valid %}<span class="status-pill status-success">Корректна</span>{% else %}<span class="status-pill status-failure">Ошибка</span> {{ backup.reason }}{% endif %}</td>
                 <td>{% if backup.valid %}<a class="button button-secondary" href="{% url 'backups:restore' backup.filename %}">Восстановить</a>{% endif %}</td>
             </tr>
@@ -27,5 +32,6 @@
         {% endfor %}
         </tbody>
     </table>
+    </div>
 </section>
 {% endblock %}
