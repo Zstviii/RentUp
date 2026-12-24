@@ -1,0 +1,28 @@
+<script>
+(() => {
+    const form = document.getElementById("{{ kind }}-bulk-form");
+    const boxes = [...document.querySelectorAll(".{{ kind }}-checkbox")];
+    const toggle = document.getElementById("{{ kind }}-select-toggle");
+    const selectAll = document.getElementById("{{ kind }}-select-all");
+    const count = document.getElementById("{{ kind }}-selected-count");
+    const update = () => {
+        const selected = boxes.filter((box) => box.checked).length;
+        count.textContent = String(selected);
+        toggle.checked = selected > 0 && selected === boxes.length;
+        toggle.indeterminate = selected > 0 && selected < boxes.length;
+        selectAll.textContent = toggle.checked ? "Снять выбор" : "Выбрать все на странице";
+        form.querySelector('button[type="submit"]').disabled = selected === 0;
+    };
+    selectAll.disabled = toggle.disabled = boxes.length === 0;
+    update();
+    toggle.addEventListener("change", () => {
+        boxes.forEach((box) => { box.checked = toggle.checked; });
+        update();
+    });
+    selectAll.addEventListener("click", () => {
+        boxes.forEach((box) => { box.checked = !toggle.checked; });
+        update();
+    });
+    boxes.forEach((box) => box.addEventListener("change", update));
+})();
+</script>

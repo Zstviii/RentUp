@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}Аналитика — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Показатели проката</p>
+        <h1>Аналитика</h1>
+        <p class="muted">Расчёт по сохранённым договорам и возвратам за выбранный период.</p>
+    </div>
+</section>
+
+<form class="filter-panel period-panel" method="get">
+    <div class="filter-grid">
+        {% for field in form %}
+            <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            </div>
+        {% endfor %}
+    </div>
+    <div class="form-actions filter-actions">
+        <button class="button button-primary" type="submit">Обновить расчёт</button>
+        <a class="button button-export" href="{% url 'analytics:export' %}?date_from={{ date_from|date:'Y-m-d' }}&amp;date_to={{ date_to|date:'Y-m-d' }}">Экспорт отчёта CSV</a>
+    </div>
+</form>
+
+<p class="period-caption">Период {{ date_from|date:"d.m.Y" }} — {{ date_to|date:"d.m.Y" }}</p>
+
+<section class="stats-grid analytics-stats" aria-label="Показатели за период">
+    <article class="stat-card"><span class="stat-label">Договоры, начатые в периоде</span><strong>{{ analytics.started_contracts }}</strong></article>
+    <article class="stat-card"><span class="stat-label">Завершённые аренды</span><strong>{{ analytics.completed_rentals }}</strong></article>
+    <article class="stat-card revenue-card"><span class="stat-label">Выручка</span><strong>{{ analytics.revenue }} ₽</strong></article>
+    <article class="stat-card">
+        <span class="stat-label">Средняя выручка с аренды</span>
+        <strong>{% if analytics.has_average_revenue %}{{ analytics.average_revenue }} ₽{% else %}Нет данных{% endif %}</strong>
+    </article>
+    <article class="stat-card">
+        <span class="stat-label">Средняя длительность</span>
+        <strong>{% if analytics.has_average_duration %}{{ analytics.average_duration_hours }} ч{% else %}Нет данных{% endif %}</strong>
+    </article>
+    <article class="stat-card"><span class="stat-label">Уникальные автомобили</span><strong>{{ analytics.unique_vehicles }}</strong></article>
+</section>
+
+<section class="analytics-grid">
+    <article class="panel chart-panel">
+        <h2>Выручка по месяцам возврата</h2>
+        {% if analytics.monthly_revenue %}
+            <div class="bar-chart">
+                {% for row in analytics.monthly_revenue %}
+                    <div class="bar-row">
+                        <span class="bar-label">{{ row.label }}</span>
+                        <span class="bar-track"><span class="bar-fill" style="width: {{ row.width_percent }}%"></span></span>
+                        <strong>{{ row.revenue }} ₽</strong>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="muted">За выбранный период возвратов нет.</p>
+        {% endif %}
+    </article>
+
+    <article class="panel chart-panel">
+        <h2>Количество аренд по классам</h2>
+        {% if analytics.vehicle_classes %}
+            <div class="bar-chart">
+                {% for row in analytics.vehicle_classes %}
+                    <div class="bar-row">
+                        <span class="bar-label">{{ row.label }}</span>
+                        <span class="bar-track"><span class="bar-fill bar-fill-secondary" style="width: {{ row.width_percent }}%"></span></span>
+                        <strong>{{ row.rental_count }}</strong>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="muted">За выбранный период завершённых аренд нет.</p>
+        {% endif %}
+    </article>
+</section>
+
+<section class="panel">
+    <h2>Популярность дополнительных услуг</h2>
+    {% if analytics.services %}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Услуга</th><th>Количество аренд</th><th>Сумма</th></tr></thead>
+                <tbody>{% for row in analytics.services %}<tr><td>{{ row.service_name }}</td><td>{{ row.rental_count }}</td><td>{{ row.revenue }} ₽</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="muted">В выбранном периоде дополнительных услуг нет.</p>
+    {% endif %}
+</section>
+{% endblock %}

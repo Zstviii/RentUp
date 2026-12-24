@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Договоры — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Аренда</p>
+        <h1>{% if user_role == "customer" %}Мои договоры{% else %}Договоры{% endif %}</h1>
+        <p class="muted">Бронирования, выдачи и возвраты автомобилей.</p>
+    </div>
+</section>
+
+<form class="filter-panel" method="get">
+    <details class="mobile-filter-disclosure" open>
+        <summary>Фильтры</summary>
+        <div class="filter-grid">
+            {% for field in form %}
+                {% if field.name == "q" or field.name == "status" or field.name == "vehicle_class" %}
+                <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+        <details class="advanced-filter-disclosure"{% if advanced_filters_active %} open{% endif %}>
+            <summary>Дополнительные фильтры</summary>
+            <div class="filter-grid">
+                {% for field in form %}
+                    {% if field.name == "starts_from" or field.name == "starts_to" or field.name == "amount_min" or field.name == "amount_max" or field.name == "sort_by" or field.name == "order" %}
+                    <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </details>
+        <div class="form-actions filter-actions">
+            <a class="button button-export" href="{% url 'contracts:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
+            <div class="filter-controls">
+                <button class="button button-primary" type="submit">Применить фильтры</button>
+                <a class="button button-reset" href="{% url 'contracts:list' %}">Сбросить</a>
+            </div>
+        </div>
+    </details>
+</form>
+
+<section class="panel">
+    <div class="section-heading"><h2>Список договоров</h2><span class="result-count">Найдено: {{ result_count }}</span></div>
+    {% if contracts %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Договор</th>
+                        {% if user_role != "customer" %}
+                            <th>Клиент</th>
+                        {% endif %}
+                        <th>Автомобиль</th>
+                        <th>Период</th>
+                        <th>Статус</th>
+                        <th>Сумма</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for contract in contracts %}
+                        <tr>
+                            <td><a class="table-link" href="{% url 'contracts:detail' contract_id=contract.pk %}">№{{ contract.pk }}</a></td>
+                            {% if user_role != "customer" %}
+                                <td><a href="{% url 'accounts:customer_detail' user_id=contract.customer_id %}">{{ contract.customer.get_full_name|default:contract.customer.username }}</a></td>
+                            {% endif %}
+                            <td>{{ contract.vehicle }}</td>
+                            <td><time>{{ contract.starts_at|date:"d.m.Y H:i" }}</time><small>до {{ contract.ends_at|date:"d.m.Y H:i" }}</small></td>
+                            <td><span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span></td>
+                            <td>{{ contract.estimated_amount }} ₽</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>{% if request.GET %}По заданным условиям договоры не найдены{% else %}Договоров пока нет{% endif %}</h2>
+            <p class="muted">{% if request.GET %}Измените условия или сбросьте фильтры.{% elif user_role == "customer" %}Здесь появятся ваши договоры после оформления аренды.{% else %}Создайте договор аренды, чтобы начать сценарий выдачи и возврата.{% endif %}</p>
+            {% if not request.GET and user_role != "customer" %}<a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>{% endif %}
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

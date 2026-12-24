@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Тарифы — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">Ценообразование</p><h1>Тарифы</h1></div>
+    <div class="form-actions">
+        <a class="button button-secondary" href="{% url 'imports:upload' %}?entity=tariff">Импорт тарифов</a>
+        <a class="button button-primary" href="{% url 'fleet:tariff_create' %}">Новый тариф</a>
+    </div>
+</section>
+<section class="panel">
+    <div class="section-heading">
+        <h2>Список тарифов</h2>
+        <span class="result-count">Найдено: {{ tariffs|length }}</span>
+    </div>
+    <form method="post" action="{% url 'fleet:bulk_tariff_status' %}" id="tariff-bulk-form">
+        {% csrf_token %}
+        <input type="hidden" name="confirmed" value="yes">
+        <div class="bulk-actions">
+            <div class="form-field">
+                <label for="tariff-bulk-status">Активность</label>
+                <select id="tariff-bulk-status" name="is_active" required>
+                    <option value="">Выберите действие</option>
+                    <option value="true">Активировать</option>
+                    <option value="false">Деактивировать</option>
+                </select>
+            </div>
+            <p class="muted" aria-live="polite">Выбрано объектов: <strong id="tariff-selected-count">0</strong></p>
+            <div class="form-actions">
+                <button class="button button-secondary" type="button" id="tariff-select-all">Выбрать все на странице</button>
+                <button class="button button-primary" type="submit" onclick="return confirm('Выполнить массовое изменение для выбранных тарифов?');">Выполнить</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th><input type="checkbox" id="tariff-select-toggle" aria-label="Выбрать все тарифы"></th><th>Название</th><th>Класс</th><th>Сутки</th><th>Час</th><th>Просрочка</th><th>Топливо</th><th>Статус</th></tr></thead>
+                <tbody>
+                {% for tariff in tariffs %}
+                    <tr>
+                        <td><input type="checkbox" name="tariff_ids" value="{{ tariff.pk }}" class="tariff-checkbox" aria-label="Выбрать {{ tariff.name }}"></td>
+                        <td><a class="table-link" href="{% url 'fleet:tariff_detail' tariff.pk %}">{{ tariff.name }}</a></td>
+                        <td>{{ tariff.class_label }}</td>
+                        <td>{{ tariff.daily_rate }} ₽</td>
+                        <td>{{ tariff.hourly_rate }} ₽</td>
+                        <td>{{ tariff.late_fee_per_hour }} ₽/ч</td>
+                        <td>{{ tariff.fuel_fee_per_percent }} ₽/%</td>
+                        <td><span class="status-pill {% if tariff.is_active %}status-approved{% else %}status-draft{% endif %}">{% if tariff.is_active %}Активен{% else %}Неактивен{% endif %}</span></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="8" class="muted">Тарифы не найдены.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+</section>
+{% include "fleet/_bulk_selection.html" with kind="tariff" %}
+{% endblock %}

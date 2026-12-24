@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}Импорт данных — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">Внешние данные</p><h1>Импорт данных</h1></div>
+</section>
+<div class="upload-layout">
+    <section class="panel">
+        <h2>Выберите файл</h2>
+        <form method="post" enctype="multipart/form-data" class="stack-form">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            {% include "_field.html" with field=form.entity %}
+            {% include "_field.html" with field=form.file %}
+            <button class="button button-primary" type="submit">Загрузить для просмотра →</button>
+        </form>
+    </section>
+    <aside class="panel import-guide">
+        <h2>Как проходит импорт</h2>
+        <ol>
+            <li>Выберите тарифы или автомобили и загрузите файл CSV, XLSX или JSON.</li>
+            <li>Проверьте строки в предпросмотре. Для каждой ошибки будет указана причина.</li>
+            <li>Подтвердите добавление корректных записей. Дубликаты будут пропущены.</li>
+        </ol>
+    </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+<div class="audit-change">
+    <strong>{{ change.label }}</strong>
+    {% if change.kind == "removed" %}
+        <span>{{ change.old_value }} → удалено</span>
+    {% elif change.kind == "changed" and change.old_value != change.new_value %}
+        <span>{{ change.old_value }} → {{ change.new_value }}</span>
+    {% else %}
+        <span>{{ change.new_value }}</span>
+    {% endif %}
+</div>

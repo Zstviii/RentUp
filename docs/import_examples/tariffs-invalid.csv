@@ -1,0 +1,3 @@
+name,vehicle_class,daily_rate,hourly_rate
+Неизвестный класс,unknown,3000.00,120.00
+Отрицательная ставка,economy,-100.00,120.00

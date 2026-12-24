@@ -1,0 +1,3 @@
+name,vehicle_class,daily_rate,hourly_rate,late_fee_per_hour,fuel_fee_per_percent,is_active
+Эконом стандарт,economy,3000.00,120.00,300.00,50.00,true
+Комфорт стандарт,comfort,4500.00,180.00,450.00,55.00,true

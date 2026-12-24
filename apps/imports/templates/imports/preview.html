@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block title %}Предпросмотр импорта — RentUp{% endblock %}
+
+{% block content %}
+{% if preview %}
+<section class="page-heading">
+    <div><p class="eyebrow">Предварительный просмотр</p><h1>{{ preview.filename }}</h1></div>
+    <a class="button button-secondary" href="{% url 'imports:upload' %}">Выбрать другой файл</a>
+</section>
+<section class="panel">
+    <div class="operation-stats">
+        <p>Всего записей: <strong>{{ preview.total }}</strong></p>
+        <p>Будет импортировано: <strong>{{ preview.valid_count }}</strong></p>
+        <p>Ошибок: <strong>{{ preview.rejected_count }}</strong></p>
+        <p>Будет пропущено: <strong>{{ preview.duplicate_count }}</strong></p>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Строка</th>
+                    <th scope="col">Результат проверки</th>
+                    {% for column in display_columns %}
+                        <th scope="col">{{ column|default:"Без названия" }}</th>
+                    {% endfor %}
+                    <th scope="col">Причина</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in page_obj %}
+                    <tr>
+                        <th scope="row">{{ row.line }}</th>
+                        <td>
+                            {% if row.status == "valid" %}
+                                <span class="status-pill status-success">К импорту</span>
+                            {% elif row.status == "duplicate" %}
+                                <span class="status-pill status-pending">Будет пропущена</span>
+                            {% else %}
+                                <span class="status-pill status-failure">Ошибка</span>
+                            {% endif %}
+                        </td>
+                        {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
+                        <td>
+                            {% if row.reasons %}
+                                <ul>{% for reason in row.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="pagination" aria-label="Страницы предпросмотра импорта">
+            <span class="muted">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+            <div class="pagination-actions">
+                {% if page_obj.has_previous %}
+                    <a class="button button-secondary" href="?page={{ page_obj.previous_page_number }}">Назад</a>
+                {% endif %}
+                {% if page_obj.has_next %}
+                    <a class="button button-secondary" href="?page={{ page_obj.next_page_number }}">Далее</a>
+                {% endif %}
+            </div>
+        </nav>
+    {% endif %}
+    {% if preview.valid %}
+    <form class="form-actions" method="post" action="{% url 'imports:confirm' %}">
+        {% csrf_token %}
+        <input type="hidden" name="file_hash" value="{{ preview.file_hash }}">
+        <button class="button button-primary" type="submit">Подтвердить импорт прошедших проверку записей</button>
+    </form>
+    {% else %}
+    <p class="notice">Нет строк для добавления. Проверьте файл и загрузите его повторно.</p>
+    {% endif %}
+</section>
+{% else %}
+<section class="page-heading">
+    <div><p class="eyebrow">Результат импорта</p><h1>{{ result.filename }}</h1></div>
+    <a class="button button-secondary" href="{% url 'imports:upload' %}">Выбрать другой файл</a>
+</section>
+<section class="panel">
+    <div class="operation-stats">
+        <p>Всего записей: <strong>{{ result.total }}</strong></p>
+        <p>Успешно обработано: <strong>{{ result.success }}</strong></p>
+        <p>Отклонено: <strong>{{ result.rejected }}</strong></p>
+        <p>Пропущено дубликатов: <strong>{{ result.duplicates }}</strong></p>
+    </div>
+    {% if result.reasons or result.duplicates_reasons %}
+    <h2>Причины отказа</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Строка</th><th>Причина</th></tr></thead>
+            <tbody>
+            {% for error in result.reasons %}
+                <tr><td>{{ error.line|default:"—" }}</td><td>{{ error.reason }}</td></tr>
+            {% endfor %}
+            {% for error in result.duplicates_reasons %}
+                <tr><td>{{ error.line|default:"—" }}</td><td>{{ error.reason }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

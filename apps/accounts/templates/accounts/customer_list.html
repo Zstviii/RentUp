@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Клиенты — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Аккаунты</p>
+        <h1>Клиенты</h1>
+        <p class="muted">Подтверждённые аккаунты клиентов, зарегистрированные в RentUp.</p>
+    </div>
+</section>
+
+<form class="filter-panel" method="get">
+    <details class="mobile-filter-disclosure" open>
+        <summary>Фильтры</summary>
+        <div class="filter-grid">
+            {% for field in form %}
+                <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="form-actions filter-actions">
+            <a class="button button-export" href="{% url 'accounts:customer_export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
+            <div class="filter-controls">
+                <button class="button button-primary" type="submit">Применить фильтры</button>
+                <a class="button button-reset" href="{% url 'accounts:customers' %}">Сбросить</a>
+            </div>
+        </div>
+    </details>
+</form>
+
+<section class="panel">
+    <div class="section-heading">
+        <h2>Подтверждённые клиенты</h2>
+        <span class="result-count">Найдено: {{ result_count }}</span>
+    </div>
+    {% if customers %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Клиент</th><th>Телефон</th><th>Электронная почта</th><th>Паспорт РФ</th><th>Период действия В/У</th></tr>
+                </thead>
+                <tbody>
+                    {% for customer in customers %}
+                        <tr>
+                            <td><a class="table-link" href="{% url 'accounts:customer_detail' user_id=customer.pk %}">{{ customer.get_full_name|default:customer.username }}</a></td>
+                            <td>{{ customer.profile.phone }}</td>
+                            <td>{{ customer.email|default:"—" }}</td>
+                            <td>{{ customer.profile.document_number }}</td>
+                            <td>{{ customer.profile.driving_license_valid_from|date:"d.m.Y"|default:"—" }} — {{ customer.profile.driving_license_expires_on|date:"d.m.Y"|default:"—" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>Клиенты не найдены</h2>
+            <p class="muted">Измените условия поиска или сбросьте фильтры.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+[
+  {
+    "name": "Кроссовер стандарт",
+    "vehicle_class": "crossover",
+    "daily_rate": "4200.00",
+    "hourly_rate": "170.00",
+    "late_fee_per_hour": "400.00",
+    "fuel_fee_per_percent": "50.00",
+    "is_active": true
+  }
+]

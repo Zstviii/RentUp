@@ -1,0 +1,2 @@
+registration_number,vin,make,model,vehicle_class,tariff_name,mileage,fuel_level,status
+А002АА43,TEST0000000000002,Лада,Гранта,unknown,Эконом стандарт,1200,100,ready

@@ -1,0 +1,2 @@
+registration_number,vin,make,model,vehicle_class,tariff_name,mileage,fuel_level,status
+А001АА43,TEST0000000000001,Лада,Веста,economy,Эконом стандарт,1200,100,ready

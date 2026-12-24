@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Результат массовой операции — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div><p class="eyebrow">Массовая операция</p><h1>{{ operation }}</h1></div>
+    {% if request.resolver_match.url_name == "bulk_tariff_status" %}
+        <a class="button button-secondary" href="{% url 'fleet:tariff_list' %}">К тарифам</a>
+    {% else %}
+        <a class="button button-secondary" href="{% url 'fleet:list' %}">К автопарку</a>
+    {% endif %}
+</section>
+<section class="panel">
+    <div class="operation-stats">
+        <p>Всего выбрано: <strong>{{ selected_count }}</strong></p>
+        <p>Успешно обработано: <strong>{{ success|length }}</strong></p>
+        <p>Объектов с ошибками: <strong>{{ rejected|length }}</strong></p>
+    </div>
+    {% if success %}
+    <h2>Успешно обработанные объекты</h2>
+    <ul class="record-list">{% for item in success %}<li>{{ item.label }} (ID {{ item.id }})</li>{% endfor %}</ul>
+    {% endif %}
+    {% if rejected %}
+    <h2>Отклонённые объекты</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Объект</th><th>Причина</th></tr></thead>
+            <tbody>
+            {% for item in rejected %}
+                <tr><td>{{ item.label }} (ID {{ item.id }})</td><td>{{ item.reason }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

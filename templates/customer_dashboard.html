@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Моя аренда — RentUp{% endblock %}
+
+{% block content %}
+<div class="rental-home">
+    <div class="page-heading">
+        <h1>Моя аренда</h1>
+        <a class="button button-secondary" href="{% url 'contracts:list' %}">Посмотреть договоры →</a>
+    </div>
+    <section class="rental-overview">
+        {% include "_route_art.html" %}
+        <div class="rental-summary">
+            {% if current %}
+                <p class="eyebrow">
+                    {% if current.status == 'in_rent' %}В аренде{% else %}Бронь подтверждена{% endif %}
+                    · Договор №{{ current.pk }}
+                </p>
+                <h2>{{ current.vehicle.make }} {{ current.vehicle.model }}</h2>
+                <p>{{ current.vehicle.registration_number }} · {{ current.vehicle.class_label }}</p>
+                <dl class="rental-dates">
+                    <div><dt>Начало аренды</dt><dd>{{ current.starts_at|date:"d.m.Y · H:i" }}</dd></div>
+                    <div><dt>Возврат до</dt><dd>{{ current.ends_at|date:"d.m.Y · H:i" }}</dd></div>
+                    <div><dt>Расчётная сумма</dt><dd>{{ current.estimated_amount|floatformat:"-2" }} ₽</dd></div>
+                </dl>
+                {% if current.ends_at <= now %}<p><strong>Срок возврата прошёл.</strong> Свяжитесь с пунктом проката.</p>{% endif %}
+                <a class="button" href="{% url 'contracts:detail' current.pk %}">Открыть договор →</a>
+            {% else %}
+                <p class="eyebrow">Мои поездки</p>
+                <h2>Активных аренд пока нет</h2>
+                <p>Когда сотрудник подтвердит бронирование, здесь появятся автомобиль, даты и стоимость аренды.</p>
+                <a class="button" href="{% url 'accounts:profile' %}">Проверить данные профиля →</a>
+            {% endif %}
+        </div>
+    </section>
+    <div class="detail-grid">
+        <section class="panel">
+            {% if other_rentals %}
+                <h2>Другие аренды</h2>
+                {% for rental in other_rentals %}
+                    <a class="rental-row" href="{% url 'contracts:detail' rental.pk %}">
+                        <strong>{{ rental.vehicle.make }} {{ rental.vehicle.model }}</strong>
+                        <span>{% if rental.status == 'in_rent' %}Возврат до {{ rental.ends_at|date:"d.m.Y H:i" }}{% else %}Начало {{ rental.starts_at|date:"d.m.Y H:i" }}{% endif %} · №{{ rental.pk }}</span>
+                    </a>
+                {% endfor %}
+            {% else %}
+                <h2>Как проходит аренда</h2>
+                <ol class="rental-guide">
+                    <li>Проверьте контакты и данные водительского удостоверения в <a href="{% url 'accounts:profile' %}">профиле</a>.</li>
+                    <li>Согласуйте автомобиль и даты с сотрудником проката.</li>
+                    <li>Перед получением проверьте тариф, залог и срок возврата в договоре.</li>
+                </ol>
+            {% endif %}
+        </section>
+        <section class="panel">
+            <div class="section-heading">
+                <h2>Уведомления</h2>
+                <a href="{% url 'notifications:list' %}">Все →</a>
+            </div>
+            {% for event in recent_events %}
+                <a class="rental-row{% if not event.is_read %} new-event{% endif %}" href="{% url 'notifications:list' %}#event-{{ event.pk }}">
+                    <strong>{{ event.title }}</strong>
+                    <span>{{ event.created_at|date:"d.m.Y H:i" }}{% if event.contract_id %} · Договор №{{ event.contract_id }}{% endif %}{% if not event.is_read %} · Не прочитано{% endif %}</span>
+                </a>
+            {% empty %}
+                <p class="muted">Здесь появятся сообщения об оформлении договора, выдаче и возврате автомобиля.</p>
+            {% endfor %}
+        </section>
+    </div>
+</div>
+{% endblock %}

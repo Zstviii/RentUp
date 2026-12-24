@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Регистрация — RentUp{% endblock %}
+
+{% block content %}
+<section class="auth-register">
+    <div class="auth-intro">
+        <p class="eyebrow">Новый клиент RentUp</p>
+        <h1>Создать аккаунт</h1>
+        <p class="muted">Заполните данные аккаунта. После отправки регистрация поступит руководителю или администратору на проверку.</p>
+    </div>
+
+    <section class="panel auth-card">
+        <form method="post" class="auth-form">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <fieldset class="auth-fieldset">
+                <legend>Учётная запись</legend>
+                <div class="auth-fields-grid">
+                    {% include "_field.html" with field=form.username %}
+                    {% include "_field.html" with field=form.email %}
+                    {% include "_field.html" with field=form.password1 %}
+                    {% include "_field.html" with field=form.password2 %}
+                </div>
+            </fieldset>
+
+            <fieldset class="auth-fieldset">
+                <legend>Контактные данные</legend>
+                <div class="auth-fields-grid">
+                    {% include "_field.html" with field=form.first_name %}
+                    {% include "_field.html" with field=form.last_name %}
+                    {% include "_field.html" with field=form.phone %}
+                </div>
+            </fieldset>
+
+            <fieldset class="auth-fieldset">
+                <legend>Документы</legend>
+                <div class="auth-fields-grid">
+                    {% include "_field.html" with field=form.document_number %}
+                    {% include "_field.html" with field=form.driving_license_number %}
+                    {% include "_field.html" with field=form.driving_license_valid_from %}
+                    {% include "_field.html" with field=form.driving_license_expires_on %}
+                </div>
+            </fieldset>
+
+            <p class="auth-review-note">После отправки вы сможете войти и отслеживать проверку. Доступ к сервису откроется после подтверждения данных.</p>
+            <button class="button button-primary auth-submit" type="submit">Отправить на проверку</button>
+        </form>
+        <p class="auth-switch">Уже есть аккаунт? <a href="{% url 'accounts:login' %}">Войти</a></p>
+    </section>
+</section>
+{% endblock %}

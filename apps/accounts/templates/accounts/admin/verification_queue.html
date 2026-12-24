@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Проверка регистраций — RentUp{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Клиентские аккаунты</p>
+        <h1>Проверка регистраций</h1>
+        <p class="muted">Проверьте данные клиента. Подтвердить заявку или запросить исправления может руководитель или администратор.</p>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="section-heading">
+        <h2>Заявки</h2>
+        <span class="result-count">Ожидают решения: {{ result_count }}</span>
+    </div>
+    {% if profiles %}
+        <div class="record-list">
+            {% for profile in profiles %}
+                <article class="review-card">
+                    <div class="section-heading">
+                        <div>
+                            <h2>{{ profile.user.get_full_name|default:profile.user.username }}</h2>
+                            <p class="muted">{{ profile.user.username }} · {{ profile.user.email }}</p>
+                        </div>
+                        <span class="status-pill{% if profile.verification_status == 'corrections_requested' %} status-corrections_requested{% else %} status-pending{% endif %}">{{ profile.get_verification_status_display }}</span>
+                    </div>
+                    <dl class="detail-list">
+                        <div><dt>Телефон</dt><dd>{{ profile.phone|default:"—" }}</dd></div>
+                        <div><dt>Паспорт РФ</dt><dd>{{ profile.document_number|default:"—" }}</dd></div>
+                        <div><dt>Серия и номер В/У</dt><dd>{{ profile.driving_license_number|default:"—" }}</dd></div>
+                        <div><dt>Дата выдачи В/У</dt><dd>{{ profile.driving_license_valid_from|date:"d.m.Y"|default:"—" }}</dd></div>
+                        <div><dt>Дата окончания В/У</dt><dd>{{ profile.driving_license_expires_on|date:"d.m.Y"|default:"—" }}</dd></div>
+                    </dl>
+                    {% if profile.verification_message %}
+                        <p><strong>Последний комментарий:</strong> {{ profile.verification_message }}</p>
+                    {% endif %}
+                    <div class="verification-actions">
+                        <form method="post" action="{% url 'accounts:approve_customer' profile.user_id %}">
+                            {% csrf_token %}
+                            <button class="button button-primary" type="submit">Подтвердить</button>
+                        </form>
+                        <details>
+                            <summary>Запросить исправления</summary>
+                            <form method="post" action="{% url 'accounts:request_customer_corrections' profile.user_id %}" class="stack-form">
+                                {% csrf_token %}
+                                <label for="correction-{{ profile.user_id }}">Что нужно исправить</label>
+                                <textarea id="correction-{{ profile.user_id }}" name="message" rows="3" minlength="5" maxlength="1000" required placeholder="Например: проверьте номер телефона и серию паспорта"></textarea>
+                                <button class="button button-secondary" type="submit">Отправить клиенту</button>
+                            </form>
+                        </details>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>Новых заявок нет</h2>
+            <p class="muted">Здесь появятся регистрации, ожидающие проверки, и анкеты с запрошенными исправлениями.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

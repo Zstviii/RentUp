@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}Договор №{{ contract.pk }} — RentUp{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs"><a href="{% url 'contracts:list' %}">Договоры</a><span>/</span><span>№{{ contract.pk }}</span></div>
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Договор аренды</p>
+        <h1>Договор №{{ contract.pk }}</h1>
+        <span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span>
+    </div>
+    {% if user_role != "customer" %}
+        <a class="button button-secondary" href="{% url 'accounts:customer_detail' user_id=contract.customer_id %}">Профиль клиента</a>
+    {% endif %}
+</section>
+
+<dl class="contract-summary">
+    <div><dt>Автомобиль</dt><dd>{{ contract.vehicle }}</dd></div>
+    <div><dt>Начало</dt><dd>{{ contract.starts_at|date:"d.m.Y H:i" }}</dd></div>
+    <div><dt>Окончание</dt><dd>{{ contract.ends_at|date:"d.m.Y H:i" }}</dd></div>
+    <div><dt>Расчётная сумма</dt><dd><strong>{{ contract.estimated_amount }} ₽</strong></dd></div>
+</dl>
+
+<section class="detail-grid">
+    <article class="panel">
+        <h2>Условия аренды</h2>
+        <dl class="detail-list">
+            <div><dt>Клиент</dt><dd>{{ contract.customer.get_full_name|default:contract.customer.username }}</dd></div>
+            <div><dt>Телефон</dt><dd>{{ contract.customer.profile.phone }}</dd></div>
+            <div><dt>Тариф</dt><dd>{{ contract.tariff.name }}</dd></div>
+            <div><dt>Залог</dt><dd>{{ contract.deposit }} ₽</dd></div>
+            <div><dt>Скидка</dt><dd>{{ contract.discount_amount }} ₽</dd></div>
+        </dl>
+    </article>
+
+    <article class="panel">
+        <h2>Дополнительные услуги</h2>
+        {% if contract.service_items.all %}
+            <ul class="record-list">
+                {% for item in contract.service_items.all %}
+                    <li><span>{{ item.service_name }}</span><strong>{{ item.total_amount }} ₽</strong></li>
+                {% empty %}
+                    <li class="muted">Услуги не выбраны.</li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">Услуги не выбраны.</p>
+        {% endif %}
+    </article>
+</section>
+
+{% if user_role != "customer" and contract.status == "confirmed" %}
+    <section class="panel workflow-panel">
+        <div class="section-heading"><div><p class="eyebrow">Следующий шаг</p><h2>Выдача автомобиля</h2></div></div>
+        <form method="post" novalidate>
+            {% csrf_token %}<input type="hidden" name="action" value="issue">
+            {{ issue_form.non_field_errors }}
+            <div class="form-grid">
+                {% for field in issue_form %}
+                    {% include "_field.html" %}
+                {% endfor %}
+            </div>
+            <div class="form-actions"><button class="button button-primary" type="submit">Записать выдачу</button></div>
+        </form>
+    </section>
+{% elif user_role != "customer" and contract.status == "in_rent" %}
+    <section class="panel workflow-panel">
+        <div class="section-heading"><div><p class="eyebrow">Следующий шаг</p><h2>Возврат автомобиля</h2></div></div>
+        {% if issue %}<p class="muted">Выдан {{ issue.issued_at|date:"d.m.Y H:i" }}, пробег {{ issue.mileage_at_issue }} км, топливо {{ issue.fuel_level_at_issue }}%.</p>{% endif %}
+        <form method="post" novalidate>
+            {% csrf_token %}<input type="hidden" name="action" value="return">
+            {{ return_form.non_field_errors }}
+            <div class="form-grid">
+                {% for field in return_form %}
+                    {% include "_field.html" %}
+                {% endfor %}
+            </div>
+            <div class="form-actions"><button class="button button-primary" type="submit">Сохранить возврат</button></div>
+        </form>
+    </section>
+{% endif %}
+
+{% if rental_return %}
+    <section class="panel">
+        <h2>Итог возврата</h2>
+        <dl class="detail-list breakdown-list">
+            <div><dt>Аренда</dt><dd>{{ rental_return.base_rent_amount }} ₽</dd></div>
+            <div><dt>Услуги</dt><dd>{{ rental_return.services_amount }} ₽</dd></div>
+            <div><dt>Просрочка</dt><dd>{{ rental_return.late_fee_amount }} ₽</dd></div>
+            <div><dt>Топливо</dt><dd>{{ rental_return.fuel_fee_amount }} ₽</dd></div>
+            <div><dt>Повреждения</dt><dd>{{ rental_return.damage_charges }} ₽</dd></div>
+            <div><dt>Итог</dt><dd><strong>{{ rental_return.final_amount }} ₽</strong></dd></div>
+        </dl>
+        {% if rental_return.needs_maintenance %}<p class="notice notice-warning">Автомобиль отправлен на обслуживание.</p>{% endif %}
+        {% if contract.charges.all %}
+            <h3>Начисления</h3>
+            <ul class="record-list">
+                {% for charge in contract.charges.all %}<li><span>{{ charge.description }}</span><strong>{{ charge.amount }} ₽</strong></li>{% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+{% endif %}
+
+<section class="panel">
+    <h2>История договора</h2>
+    {% if history %}
+        <ol class="timeline">
+            {% for event in history %}
+                <li><strong>{{ event.get_event_type_display }}</strong><time>{{ event.created_at|date:"d.m.Y H:i" }}</time>{% if event.description %}<p>{{ event.description }}</p>{% endif %}</li>
+            {% endfor %}
+        </ol>
+    {% else %}
+        <p class="muted">Событий пока нет.</p>
+    {% endif %}
+</section>
+{% endblock %}

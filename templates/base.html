@@ -1,0 +1,203 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}RentUp{% endblock %}</title>
+    <script>document.documentElement.classList.add("js");</script>
+    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261224-12">
+</head>
+<body>
+    <header class="site-header">
+        <div class="site-header-inner">
+            <a class="brand" href="{% url 'home' %}">
+                <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+                    <rect width="36" height="36" rx="11" fill="currentColor"/>
+                    <path d="M8 25 19 11h8v8M14 25l7-9M22 23l3 3" stroke="white" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+                </svg>
+                RentUp
+            </a>
+            {% with current_namespace=request.resolver_match.namespace current_url=request.resolver_match.url_name %}
+            {% if not request.user.is_authenticated %}
+                <nav class="auth-nav" aria-label="Вход">
+                    <a href="{% url 'accounts:login' %}" {% if current_namespace == 'accounts' and current_url == 'login' %}class="nav-current" aria-current="page"{% endif %}>Войти</a>
+                    <a href="{% url 'accounts:register' %}" {% if current_namespace == 'accounts' and current_url == 'register' %}class="nav-current" aria-current="page"{% endif %}>Регистрация</a>
+                </nav>
+            {% elif user_role == "customer" and current_url == "verification" %}
+                <nav class="auth-nav" aria-label="Регистрация">
+                    <a href="{% url 'accounts:verification' %}" aria-current="page">Проверка регистрации</a>
+                    {% include "_logout.html" %}
+                </nav>
+            {% else %}
+                <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation">
+                    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    Меню
+                </button>
+                <nav id="primary-navigation" class="primary-nav" aria-label="Основная навигация">
+                    <a href="{% url 'home' %}" {% if current_url == 'home' %}class="nav-current" aria-current="page"{% endif %}>Главная</a>
+                    <a href="{% url 'contracts:list' %}" {% if current_namespace == 'contracts' and current_url != 'create' %}class="nav-current" aria-current="page"{% endif %}>Договоры</a>
+                    {% if user_role != "customer" %}
+                        <a href="{% url 'accounts:customers' %}" {% if current_namespace == 'accounts' and current_url == 'customers' or current_namespace == 'accounts' and current_url == 'customer_detail' %}class="nav-current" aria-current="page"{% endif %}>Клиенты</a>
+                        <a href="{% url 'fleet:list' %}" {% if current_namespace == 'fleet' and 'tariff' not in request.resolver_match.url_name %}class="nav-current" aria-current="page"{% endif %}>Автопарк</a>
+                        <a href="{% url 'fleet:tariff_list' %}" {% if current_namespace == 'fleet' and 'tariff' in current_url %}class="nav-current" aria-current="page"{% endif %}>Тарифы</a>
+                        {% if user_role == "employee" %}
+                            <a href="{% url 'imports:upload' %}" {% if current_namespace == 'imports' %}class="nav-current" aria-current="page"{% endif %}>Импорт данных</a>
+                        {% else %}
+                            <details class="nav-dropdown">
+                                <summary>Ещё</summary>
+                                <div class="nav-popup">
+                                    <a href="{% url 'analytics:dashboard' %}" {% if current_namespace == 'analytics' %}class="nav-current" aria-current="page"{% endif %}>Аналитика</a>
+                                    <a href="{% url 'audit:list' %}" {% if current_namespace == 'audit' %}class="nav-current" aria-current="page"{% endif %}>Журнал</a>
+                                    <a href="{% url 'imports:upload' %}" {% if current_namespace == 'imports' %}class="nav-current" aria-current="page"{% endif %}>Импорт данных</a>
+                                    <a href="{% url 'accounts:verification_queue' %}" {% if current_namespace == 'accounts' and current_url == 'verification_queue' %}class="nav-current" aria-current="page"{% endif %}>Проверка регистраций</a>
+                                    {% if user_role == "administrator" %}
+                                        <a href="{% url 'accounts:admin_users' %}" {% if current_namespace == 'accounts' and current_url|slice:':6' == 'admin_' %}class="nav-current" aria-current="page"{% endif %}>Пользователи</a>
+                                        <a href="{% url 'backups:list' %}" {% if current_namespace == 'backups' %}class="nav-current" aria-current="page"{% endif %}>Резервные копии</a>
+                                    {% endif %}
+                                </div>
+                            </details>
+                        {% endif %}
+                        <a class="nav-action{% if current_namespace == 'contracts' and current_url == 'create' %} nav-current{% endif %}"
+                           href="{% url 'contracts:create' %}"
+                           {% if current_namespace == 'contracts' and current_url == 'create' %}aria-current="page"{% endif %}>Новый договор</a>
+                    {% endif %}
+                </nav>
+                <nav class="account-nav" aria-label="Профиль и уведомления">
+                    <a class="inbox" href="{% url 'notifications:list' %}" title="Уведомления"
+                       aria-label="Уведомления{% if unread_notifications_count %}, непрочитанных {{ unread_notifications_count }}{% endif %}"
+                       {% if current_namespace == 'notifications' %}aria-current="page"{% endif %}>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                            <path d="M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7M10 20q2 2 4 0"/>
+                        </svg>
+                        {% if unread_notifications_count %}<span class="notification-count">{{ unread_notifications_count }}</span>{% endif %}
+                    </a>
+                    <details class="nav-dropdown">
+                        <summary aria-label="Меню профиля">
+                            <span class="avatar">{{ request.user.first_name|default:request.user.username|first|upper }}</span>
+                            <span class="account-name">{{ request.user.first_name|default:request.user.username }}</span>
+                        </summary>
+                        <div class="nav-popup">
+                            <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                            <small>{% if request.user.is_superuser %}Администратор{% else %}{{ request.user.profile.get_role_display }}{% endif %}</small>
+                            <a href="{% url 'accounts:profile' %}" {% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}class="nav-current" aria-current="page"{% endif %}>Профиль</a>
+                            {% include "_logout.html" %}
+                        </div>
+                    </details>
+                </nav>
+            {% endif %}
+            {% endwith %}
+        </div>
+    </header>
+
+    <main class="page-shell">
+        {% if messages %}
+            <div class="messages" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message message-{{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+    <script>
+        (() => {
+            const siteHeader = document.querySelector(".site-header");
+            const mobileMenuToggle = document.querySelector(".mobile-menu-toggle");
+            const mobileNavigation = window.matchMedia("(max-width: 720px)");
+            const filterDisclosures = document.querySelectorAll(
+                ".mobile-filter-disclosure",
+            );
+            const tableWrappers = document.querySelectorAll(".table-wrap");
+            const menus = siteHeader.querySelectorAll("details");
+            const closeMenus = (except) => {
+                menus.forEach(menu => {
+                    if (menu !== except) menu.open = false;
+                });
+            };
+            const closeMobileNavigation = () => {
+                siteHeader.classList.remove("mobile-navigation-open");
+                mobileMenuToggle?.setAttribute("aria-expanded", "false");
+                closeMenus();
+            };
+            document.addEventListener("click", event => {
+                if (!siteHeader.contains(event.target)) closeMobileNavigation();
+                else if (event.target.closest(".account-nav")) {
+                    siteHeader.classList.remove("mobile-navigation-open");
+                    mobileMenuToggle?.setAttribute("aria-expanded", "false");
+                    closeMenus(event.target.closest("details"));
+                } else closeMenus(event.target.closest("details"));
+            });
+            document.addEventListener("focusin", event => {
+                if (!siteHeader.contains(event.target)) closeMobileNavigation();
+                else closeMenus(event.target.closest("details"));
+            });
+            siteHeader.addEventListener("keydown", event => {
+                if (event.key !== "Escape") return;
+                const openMenu = siteHeader.querySelector("details[open]");
+                if (openMenu) {
+                    openMenu.open = false;
+                    openMenu.querySelector("summary").focus();
+                } else if (siteHeader.classList.contains("mobile-navigation-open")) {
+                    closeMobileNavigation();
+                    mobileMenuToggle.focus();
+                }
+            });
+
+            // Keep the original column order and labels, including role-specific columns.
+            document.querySelectorAll(".table-wrap table").forEach(table => {
+                if (table.tHead?.rows.length !== 1 || !table.tBodies.length) return;
+                const headers = Array.from(table.tHead.rows[0].cells);
+                const rows = Array.from(table.tBodies[0].rows);
+                if (!rows.length || rows.some(row => row.cells.length !== headers.length)) return;
+                const labels = headers.map(header => header.textContent.trim() || "Выбрать");
+                rows.forEach(row => {
+                    Array.from(row.cells).forEach((cell, index) => {
+                        cell.dataset.label = labels[index];
+                    });
+                });
+                table.classList.add("card-table");
+            });
+
+            const updateTableScrollability = () => {
+                tableWrappers.forEach((wrapper) => {
+                    const isScrollable =
+                        wrapper.scrollWidth > wrapper.clientWidth + 1;
+                    wrapper.classList.toggle("is-scrollable", isScrollable);
+
+                    if (isScrollable) {
+                        wrapper.setAttribute("tabindex", "0");
+                        wrapper.setAttribute("role", "region");
+                        wrapper.setAttribute(
+                            "aria-label",
+                            "Таблица с горизонтальной прокруткой. Используйте прокрутку, чтобы увидеть все столбцы.",
+                        );
+                    } else {
+                        wrapper.removeAttribute("tabindex");
+                        wrapper.removeAttribute("role");
+                        wrapper.removeAttribute("aria-label");
+                    }
+                });
+            };
+
+            const synchronizeMobileNavigation = () => {
+                closeMobileNavigation();
+                filterDisclosures.forEach(disclosure => {
+                    disclosure.open = !mobileNavigation.matches || !!disclosure.querySelector(".field-invalid");
+                    disclosure.classList.toggle("has-filters", !!location.search);
+                });
+                updateTableScrollability();
+            };
+            mobileMenuToggle?.addEventListener("click", () => {
+                const open = siteHeader.classList.toggle("mobile-navigation-open");
+                mobileMenuToggle.setAttribute("aria-expanded", String(open));
+            });
+            window.matchMedia("(max-width: 1024px)").addEventListener("change", closeMobileNavigation);
+            mobileNavigation.addEventListener("change", synchronizeMobileNavigation);
+            window.addEventListener("resize", updateTableScrollability);
+            window.addEventListener("pageshow", closeMobileNavigation);
+            synchronizeMobileNavigation();
+        })();
+    </script>
+</body>
+</html>

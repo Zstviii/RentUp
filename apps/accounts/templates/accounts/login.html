@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Вход — RentUp{% endblock %}
+
+{% block content %}
+<section class="auth-layout auth-login-layout">
+    <div class="auth-intro">
+        <p class="eyebrow">RentUp · аренда автомобилей</p>
+        <h1>С возвращением</h1>
+        <p class="muted">Договоры, сроки возврата и уведомления об аренде в одном месте.</p>
+        {% include "_route_art.html" %}
+    </div>
+
+    <section class="panel auth-card">
+        <h2>Войти в аккаунт</h2>
+        <p class="muted">Введите логин и пароль.</p>
+        <form method="post" class="auth-form">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+            {% for field in form %}
+                <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+                </div>
+            {% endfor %}
+            <button class="button button-primary auth-submit" type="submit">Войти</button>
+        </form>
+        <p class="auth-switch">Впервые в RentUp? <a href="{% url 'accounts:register' %}">Создать аккаунт</a></p>
+    </section>
+</section>
+{% endblock %}
