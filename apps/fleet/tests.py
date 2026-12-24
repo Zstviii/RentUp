@@ -372,6 +372,17 @@ class FleetInterfaceTests(TestCase):
             hourly_rate=Decimal("120.00"),
         )
 
+    def test_vehicle_search_controls_and_archive_boundary(self):
+        self.client.force_login(self.admin)
+        for route in ("fleet:list", "fleet:archive"):
+            response = self.client.get(reverse(route), {"vehicle_class": "economy"})
+            self.assertContains(response, 'class="form-actions filter-actions"')
+            self.assertContains(response, 'class="button button-primary" type="submit">Найти')
+            self.assertContains(response, 'value="economy" selected')
+        response = self.client.get(reverse("fleet:list"), {"status": "archived"})
+        self.assertIn("status", response.context["form"].errors)
+        self.assertFalse(response.context["vehicles"].exists())
+
     def test_vehicle_interface_is_available_to_administrator(self):
         self.client.force_login(self.admin)
         response = self.client.get(reverse("fleet:list"))

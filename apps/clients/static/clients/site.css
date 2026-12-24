@@ -184,8 +184,16 @@ a:hover {
     gap: 12px;
 }
 
+.vehicle-filters h2 {
+    margin: 0 0 16px;
+}
+
+.vehicle-filters .filter-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+
 .filter-actions {
-    justify-content: flex-end;
+    justify-content: flex-start;
 }
 
 .filter-actions .button-primary {

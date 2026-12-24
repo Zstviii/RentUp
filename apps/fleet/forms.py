@@ -52,13 +52,32 @@ class VehicleForm(forms.ModelForm):
         ).order_by("name")
 
 
-class VehicleArchiveFilterForm(forms.Form):
-    q = forms.CharField(label="Поиск", required=False)
+class VehicleSearchForm(forms.Form):
+    q = forms.CharField(
+        label="Поиск",
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Номер, VIN, марка или модель"}),
+    )
     vehicle_class = forms.ChoiceField(
         label="Класс",
         required=False,
         choices=[("", "Все классы"), *sorted(VEHICLE_CLASS_LABELS.items())],
     )
+
+
+class VehicleFilterForm(VehicleSearchForm):
+    status = forms.ChoiceField(
+        label="Состояние",
+        required=False,
+        choices=[
+            ("", "Все состояния"),
+            (Vehicle.Status.READY, Vehicle.Status.READY.label),
+            (Vehicle.Status.MAINTENANCE, Vehicle.Status.MAINTENANCE.label),
+        ],
+    )
+
+
+class VehicleArchiveFilterForm(VehicleSearchForm):
     archived_from = forms.DateField(
         label="Архивировано с",
         required=False,

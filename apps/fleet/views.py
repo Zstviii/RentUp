@@ -10,11 +10,14 @@ from apps.accounts.models import UserProfile
 from apps.accounts.permissions import role_required
 from apps.audit.models import AuditEntry
 from apps.audit.services import record_action
-from apps.fleet.forms import TariffForm, VehicleArchiveFilterForm, VehicleForm
+from apps.fleet.forms import (
+    TariffForm, VehicleArchiveFilterForm, VehicleFilterForm, VehicleForm,
+)
 from apps.fleet.models import Tariff, Vehicle
 from apps.fleet.services import (
     create_tariff,
     create_vehicle,
+    find_vehicles,
     delete_tariff,
     delete_vehicle,
     bulk_set_tariff_status,
@@ -57,28 +60,15 @@ def _tariff_audit_values(tariff):
     UserProfile.Role.EMPLOYEE,
 )
 def vehicle_list(request):
-    vehicles = Vehicle.objects.select_related("tariff").filter(
-        status__in=(Vehicle.Status.READY, Vehicle.Status.MAINTENANCE)
-    )
-    search = request.GET.get("q", "").strip()
-    vehicle_class = request.GET.get("vehicle_class", "")
-    status = request.GET.get("status", "")
-    if search:
-        vehicles = vehicles.filter(
-            Q(registration_number__icontains=search)
-            | Q(vin__icontains=search)
-            | Q(make__icontains=search)
-            | Q(model__icontains=search)
+    form = VehicleFilterForm(request.GET)
+    vehicles = Vehicle.objects.none()
+    if form.is_valid():
+        vehicles = find_vehicles(
+            search=form.cleaned_data["q"],
+            vehicle_class=form.cleaned_data["vehicle_class"] or None,
+            status=form.cleaned_data["status"] or None,
         )
-    if vehicle_class:
-        vehicles = vehicles.filter(vehicle_class=vehicle_class)
-    if status:
-        vehicles = vehicles.filter(status=status)
-    return render(
-        request,
-        "fleet/vehicle_list.html",
-        {"vehicles": vehicles.order_by("registration_number")},
-    )
+    return render(request, "fleet/vehicle_list.html", {"form": form, "vehicles": vehicles})
 
 
 @require_GET

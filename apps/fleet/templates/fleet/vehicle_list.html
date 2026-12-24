@@ -13,14 +13,7 @@
         <a class="button button-primary" href="{% url 'fleet:create' %}">Новый автомобиль</a>
     </div>
 </section>
-<form method="get" class="filter-panel">
-    <div class="form-grid">
-        <div class="form-field"><label for="q">Поиск</label><input id="q" name="q" value="{{ request.GET.q }}"></div>
-        <div class="form-field"><label for="vehicle_class">Класс</label><input id="vehicle_class" name="vehicle_class" value="{{ request.GET.vehicle_class }}"></div>
-        <div class="form-field"><label for="status">Состояние</label><input id="status" name="status" value="{{ request.GET.status }}"></div>
-    </div>
-    <div class="form-actions"><button class="button button-secondary" type="submit">Найти</button></div>
-</form>
+{% include 'fleet/_vehicle_filters.html' %}
 <section class="panel table-wrap">
     <form method="post" action="{% url 'fleet:bulk_vehicle_status' %}" id="vehicle-bulk-form">
         {% csrf_token %}
