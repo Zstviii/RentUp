@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Архив автомобилей — RentUp{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs"><a href="{% url 'fleet:list' %}">Автопарк</a><span>/</span><span>Архив</span></div>
+<section class="page-heading">
+    <div><p class="eyebrow">История автопарка</p><h1>Архив автомобилей</h1></div>
+    <a class="button button-secondary" href="{% url 'fleet:list' %}">К автопарку</a>
+</section>
+<form method="get" class="filter-panel">
+    <div class="form-grid">
+        {% for field in form %}
+            <div class="form-field{% if field.errors %} field-invalid{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+            </div>
+        {% endfor %}
+    </div>
+    <div class="form-actions">
+        <button class="button button-secondary" type="submit">Найти</button>
+        <a class="button button-secondary" href="{% url 'fleet:archive' %}">Сбросить</a>
+    </div>
+</form>
+<section class="panel table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Номер</th>
+                <th>Марка и модель</th>
+                <th>VIN</th>
+                <th>Класс</th>
+                <th>Тариф</th>
+                <th>Архивировано</th>
+                <th>Восстановление</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for vehicle in vehicles %}
+            <tr>
+                <td>{{ vehicle.registration_number }}</td>
+                <td>{{ vehicle.make }} {{ vehicle.model }}</td>
+                <td>{{ vehicle.vin }}</td>
+                <td>{{ vehicle.class_label }}</td>
+                <td>{{ vehicle.tariff.name }}</td>
+                <td>
+                    {% if vehicle.archived_at_is_unknown %}
+                        Дата неизвестна
+                    {% else %}
+                        {{ vehicle.archived_at|date:"d.m.Y H:i" }}
+                    {% endif %}
+                </td>
+                <td><a class="button button-secondary" href="{% url 'fleet:restore_vehicle' vehicle.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Восстановить</a></td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7" class="muted">{% if form.errors %}Исправьте ошибки в фильтрах.{% else %}В архиве нет автомобилей, соответствующих условиям поиска.{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endblock %}

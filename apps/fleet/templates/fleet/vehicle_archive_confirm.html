@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}{% if action == "archive" %}Архивирование{% else %}Восстановление{% endif %} автомобиля — RentUp{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs"><a href="{% url 'fleet:list' %}">Автопарк</a><span>/</span><span>{% if action == "archive" %}Архивирование{% else %}Восстановление{% endif %}</span></div>
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">{% if action == "archive" %}Подтверждение архивирования{% else %}Подтверждение восстановления{% endif %}</p>
+        <h1>{{ vehicle.make }} {{ vehicle.model }} — {{ vehicle.registration_number }}</h1>
+    </div>
+</section>
+<section class="panel">
+    {% if action == "archive" %}
+        <p>Автомобиль будет исключён из рабочих списков и недоступен для оформления новых договоров. История договоров и операций сохранится.</p>
+        <p class="muted">Архивировать можно только автомобиль без действующих договоров в статусах «Подтверждён» или «В аренде».</p>
+    {% else %}
+        <p>Автомобиль будет восстановлен в состояние «{{ vehicle.get_archived_from_status_display }}». {% if vehicle.archived_at_is_unknown %}Для старой записи исходное состояние неизвестно, поэтому выбрано обслуживание.{% endif %} Для восстановления в состояние «Готов к аренде» нужен активный тариф подходящего класса.</p>
+        <p class="muted">Восстановление невозможно при действующих договорах с этим автомобилем.</p>
+    {% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-actions">
+            <button class="button button-primary" type="submit">
+                {% if action == "archive" %}Поместить в архив{% else %}Восстановить{% endif %}
+            </button>
+            {% if action == "archive" %}
+                <a class="button button-secondary" href="{% url 'fleet:list' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Отмена</a>
+            {% else %}
+                <a class="button button-secondary" href="{% url 'fleet:archive' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Отмена</a>
+            {% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

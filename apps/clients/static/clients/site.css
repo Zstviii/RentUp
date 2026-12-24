@@ -1149,6 +1149,10 @@ tbody tr:last-child td {
     margin-top: 22px;
 }
 
+.page-heading > .form-actions {
+    margin-top: 0;
+}
+
 .service-picker {
     margin: 22px 0 0;
     padding: 0;

@@ -42,9 +42,44 @@ class VehicleForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["status"].choices = [
+            choice
+            for choice in self.fields["status"].choices
+            if choice[0] != Vehicle.Status.ARCHIVED
+        ]
         self.fields["tariff"].queryset = Tariff.objects.filter(
             is_active=True
         ).order_by("name")
+
+
+class VehicleArchiveFilterForm(forms.Form):
+    q = forms.CharField(label="Поиск", required=False)
+    vehicle_class = forms.ChoiceField(
+        label="Класс",
+        required=False,
+        choices=[("", "Все классы"), *sorted(VEHICLE_CLASS_LABELS.items())],
+    )
+    archived_from = forms.DateField(
+        label="Архивировано с",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    archived_to = forms.DateField(
+        label="Архивировано по",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        archived_from = cleaned_data.get("archived_from")
+        archived_to = cleaned_data.get("archived_to")
+        if archived_from and archived_to and archived_from > archived_to:
+            self.add_error(
+                "archived_to",
+                "Конечная дата не может быть раньше начальной.",
+            )
+        return cleaned_data
 
 
 class TariffForm(forms.ModelForm):

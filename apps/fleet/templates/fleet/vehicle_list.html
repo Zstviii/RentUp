@@ -6,11 +6,14 @@
 <section class="page-heading">
     <div><p class="eyebrow">Парковые ресурсы</p><h1>Автомобили</h1></div>
     <div class="form-actions">
+        {% if user_role == "administrator" or user_role == "manager" %}
+            <a class="button button-secondary" href="{% url 'fleet:archive' %}">Архив автомобилей</a>
+        {% endif %}
         <a class="button button-secondary" href="{% url 'imports:upload' %}?entity=vehicle">Импорт автомобилей</a>
         <a class="button button-primary" href="{% url 'fleet:create' %}">Новый автомобиль</a>
     </div>
 </section>
-<form method="get" class="filter-form">
+<form method="get" class="filter-panel">
     <div class="form-grid">
         <div class="form-field"><label for="q">Поиск</label><input id="q" name="q" value="{{ request.GET.q }}"></div>
         <div class="form-field"><label for="vehicle_class">Класс</label><input id="vehicle_class" name="vehicle_class" value="{{ request.GET.vehicle_class }}"></div>
@@ -29,7 +32,6 @@
                     <option value="">Выберите состояние</option>
                     <option value="ready">Готов к аренде</option>
                     <option value="maintenance">На обслуживании</option>
-                    <option value="archived">Архивный</option>
                 </select>
             </div>
         </div>
@@ -39,12 +41,12 @@
             <button class="button button-primary" type="submit" onclick="return confirm('Выполнить массовое изменение для выбранных автомобилей?');">Выполнить</button>
         </div>
         <table>
-            <thead><tr><th><input type="checkbox" id="vehicle-select-toggle" aria-label="Выбрать все автомобили"></th><th>Номер</th><th>Марка и модель</th><th>VIN</th><th>Класс</th><th>Тариф</th><th>Состояние</th></tr></thead>
+            <thead><tr><th><input type="checkbox" id="vehicle-select-toggle" aria-label="Выбрать все автомобили"></th><th>Номер</th><th>Марка и модель</th><th>VIN</th><th>Класс</th><th>Тариф</th><th>Состояние</th><th>Действие</th></tr></thead>
             <tbody>
             {% for vehicle in vehicles %}
-                <tr><td><input type="checkbox" name="vehicle_ids" value="{{ vehicle.pk }}" class="vehicle-checkbox"></td><td><a href="{% url 'fleet:detail' vehicle.pk %}">{{ vehicle.registration_number }}</a></td><td>{{ vehicle.make }} {{ vehicle.model }}</td><td>{{ vehicle.vin }}</td><td>{{ vehicle.vehicle_class }}</td><td>{{ vehicle.tariff.name }}</td><td>{{ vehicle.get_status_display }}</td></tr>
+                <tr><td><input type="checkbox" name="vehicle_ids" value="{{ vehicle.pk }}" class="vehicle-checkbox"></td><td><a href="{% url 'fleet:detail' vehicle.pk %}">{{ vehicle.registration_number }}</a></td><td>{{ vehicle.make }} {{ vehicle.model }}</td><td>{{ vehicle.vin }}</td><td>{{ vehicle.class_label }}</td><td>{{ vehicle.tariff.name }}</td><td>{{ vehicle.get_status_display }}</td><td>{% if user_role == "administrator" or user_role == "manager" %}<a class="button button-secondary" href="{% url 'fleet:archive_vehicle' vehicle.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">В архив</a>{% else %}<span class="muted">—</span>{% endif %}</td></tr>
             {% empty %}
-                <tr><td colspan="7" class="muted">Автомобили не найдены.</td></tr>
+                <tr><td colspan="8" class="muted">Автомобили не найдены.</td></tr>
             {% endfor %}
             </tbody>
         </table>
