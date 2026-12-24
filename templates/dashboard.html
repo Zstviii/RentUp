@@ -3,41 +3,50 @@
 {% block title %}RentUp — прокат автомобилей{% endblock %}
 
 {% block content %}
-<section class="page-heading">
+<section class="work-banner">
     <div>
-        <p class="eyebrow">Рабочее пространство</p>
+        <p class="eyebrow">Рабочее пространство · {{ now|date:"j E Y" }}</p>
         <h1>Аренда автомобилей</h1>
-        <p class="muted">Клиенты, автопарк и договоры в одном месте.</p>
+        <div class="action-links">
+            <a class="button" href="{% url 'contracts:create' %}">Оформить аренду →</a>
+            <a class="button" href="{% url 'accounts:customers' %}">Найти клиента</a>
+        </div>
     </div>
-    <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить аренду</a>
+    <svg class="work-car" viewBox="0 0 420 188" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+        <circle cx="279" cy="93" r="90" fill="#ffffff0d"/>
+        <circle cx="279" cy="93" r="72" stroke="#ffffff26"/>
+        <path stroke="#89c5aa" stroke-width="2" d="M28 149h357M52 163h164M256 163h86M28 95h39M18 111h31"/>
+        <g stroke="#c5f9bb" stroke-width="3">
+            <path fill="#16513f" d="M65 127l5-42 64-15 34-25q12-9 38-9h45q16 0 30 12l39 32 50 13q14 4 15 19l3 17-18 5H88z"/>
+            <path d="M146 75l32-24q6-5 29-5h41q14 0 25 9l28 24zM221 47v29M223 86v37M239 91h14M85 98l220 2M357 104l24 5M71 91h24"/>
+            <g fill="#153e34">
+                <circle cx="128" cy="125" r="25"/><circle cx="326" cy="125" r="25"/>
+                <circle cx="128" cy="125" r="10"/><circle cx="326" cy="125" r="10"/>
+            </g>
+        </g>
+    </svg>
 </section>
 
 <section class="stats-grid dashboard-stats" aria-label="Сводка">
     <a class="stat-card" href="{% url 'accounts:customers' %}">
         <span class="stat-label">Клиенты</span>
         <strong>{{ client_count }}</strong>
-        <span class="stat-link">Открыть список</span>
+        <span class="stat-link">Открыть список →</span>
     </a>
     <a class="stat-card" href="{% url 'contracts:list' %}">
         <span class="stat-label">Договоры в работе</span>
         <strong>{{ active_contract_count }}</strong>
-        <span class="stat-link">Открыть договоры</span>
+        <span class="stat-link">Открыть договоры →</span>
     </a>
     <a class="stat-card" href="{% url 'fleet:list' %}">
         <span class="stat-label">Автомобили</span>
         <strong>{{ vehicle_count }}</strong>
-        <span class="stat-link">Открыть список</span>
+        <span class="stat-link">Открыть список →</span>
     </a>
 </section>
 
-<section class="action-panel">
-    <div>
-        <h2>Начать работу</h2>
-        <p class="muted">Найдите проверенного клиента или оформите договор аренды.</p>
-    </div>
-    <div class="action-links">
-        <a class="button button-primary" href="{% url 'accounts:customers' %}">Найти клиента</a>
-        <a class="button button-secondary" href="{% url 'contracts:list' %}">Посмотреть договоры</a>
-    </div>
-</section>
+<div class="detail-grid">
+    {% include "_schedule.html" with items=pickups pickup=True %}
+    {% include "_schedule.html" with items=returns pickup=False %}
+</div>
 {% endblock %}

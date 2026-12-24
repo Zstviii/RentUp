@@ -21,9 +21,9 @@
             </div>
         {% endfor %}
     </div>
-    <div class="form-actions">
-        <button class="button button-secondary" type="submit">Обновить расчёт</button>
-        <a class="button button-primary" href="{% url 'analytics:export' %}?date_from={{ date_from|date:'Y-m-d' }}&amp;date_to={{ date_to|date:'Y-m-d' }}">Экспорт отчёта CSV</a>
+    <div class="form-actions filter-actions">
+        <button class="button button-primary" type="submit">Обновить расчёт</button>
+        <a class="button button-export" href="{% url 'analytics:export' %}?date_from={{ date_from|date:'Y-m-d' }}&amp;date_to={{ date_to|date:'Y-m-d' }}">Экспорт отчёта CSV</a>
     </div>
 </form>
 
@@ -32,7 +32,7 @@
 <section class="stats-grid analytics-stats" aria-label="Показатели за период">
     <article class="stat-card"><span class="stat-label">Договоры, начатые в периоде</span><strong>{{ analytics.started_contracts }}</strong></article>
     <article class="stat-card"><span class="stat-label">Завершённые аренды</span><strong>{{ analytics.completed_rentals }}</strong></article>
-    <article class="stat-card"><span class="stat-label">Выручка</span><strong>{{ analytics.revenue }} ₽</strong></article>
+    <article class="stat-card revenue-card"><span class="stat-label">Выручка</span><strong>{{ analytics.revenue }} ₽</strong></article>
     <article class="stat-card">
         <span class="stat-label">Средняя выручка с аренды</span>
         <strong>{% if analytics.has_average_revenue %}{{ analytics.average_revenue }} ₽{% else %}Нет данных{% endif %}</strong>

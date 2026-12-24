@@ -38,6 +38,9 @@ def dashboard(request):
         })
 
     return render(request, "dashboard.html", {
+        "now": timezone.now(),
+        "pickups": contracts.filter(status=status.CONFIRMED).order_by("starts_at", "pk")[:4],
+        "returns": contracts.filter(status=status.IN_RENT).order_by("ends_at", "pk")[:4],
         "active_contract_count": contracts.filter(
             status__in=(status.CONFIRMED, status.IN_RENT),
         ).count(),

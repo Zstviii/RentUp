@@ -1,0 +1,22 @@
+<section class="panel work-schedule">
+    <div class="section-heading">
+        <h2>{% if pickup %}К выдаче{% else %}К возврату{% endif %}</h2>
+        <a href="{% url 'contracts:list' %}?status={% if pickup %}confirmed{% else %}in_rent{% endif %}">Все →</a>
+    </div>
+    {% for item in items %}
+        <a class="schedule-row" href="{% url 'contracts:detail' item.pk %}">
+            <time datetime="{% if pickup %}{{ item.starts_at|date:'c' }}{% else %}{{ item.ends_at|date:'c' }}{% endif %}">
+                {% if pickup %}{{ item.starts_at|date:"d.m" }}<b>{{ item.starts_at|date:"H:i" }}</b>
+                {% else %}{{ item.ends_at|date:"d.m" }}<b>{{ item.ends_at|date:"H:i" }}</b>{% endif %}
+            </time>
+            <span>
+                <strong>{{ item.vehicle.make }} {{ item.vehicle.model }} · {{ item.vehicle.registration_number }}</strong>
+                <small>{{ item.customer.get_full_name|default:item.customer.username }} · №{{ item.pk }}</small>
+                {% if not pickup and item.ends_at < now %}<small class="field-error">Срок возврата прошёл</small>{% endif %}
+            </span>
+            <span aria-hidden="true">→</span>
+        </a>
+    {% empty %}
+        <p class="muted">{% if pickup %}Нет подтверждённых броней для выдачи.{% else %}Сейчас нет выданных автомобилей.{% endif %}</p>
+    {% endfor %}
+</section>

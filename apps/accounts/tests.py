@@ -835,6 +835,23 @@ class RoleAndDataAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_schedule_respects_contract_owner_and_status(self):
+        self.employee_contract.status = RentalContract.Status.CONFIRMED
+        self.employee_contract.save()
+        self.manager_contract.status = RentalContract.Status.IN_RENT
+        self.manager_contract.starts_at += timedelta(days=5)
+        self.manager_contract.ends_at += timedelta(days=5)
+        self.manager_contract.save()
+        self.client.force_login(self.employee)
+        response = self.client.get(reverse("home"))
+        self.assertEqual(list(response.context["pickups"]), [self.employee_contract])
+        self.assertFalse(response.context["returns"])
+        self.assertNotContains(response, reverse("contracts:detail", args=[self.manager_contract.pk]))
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("home"))
+        self.assertEqual(list(response.context["returns"]), [self.manager_contract])
+        self.assertContains(response, reverse("contracts:detail", args=[self.employee_contract.pk]))
+
     def test_dashboard_prioritizes_return_and_only_shows_personal_events(self):
         self.client.force_login(self.customer)
         self.assertContains(self.client.get(reverse("home")), "Активных аренд пока нет")
