@@ -26,28 +26,30 @@ class Command(BaseCommand):
 
     DEMO_PASSWORD = "RentUp-Demo-2026!"
 
+    @transaction.atomic
     def handle(self, *args, **options):
         today = timezone.localdate()
         accounts = self._create_accounts(today)
+        schedule_date = self._get_schedule_date(today)
         tariffs = self._create_tariffs()
         vehicles = self._create_vehicles(tariffs)
         services = self._create_services()
 
         completed_created = self._create_completed_contracts(
-            today=today,
+            today=schedule_date,
             customers=(accounts["customer-1"], accounts["customer-2"]),
             employee=accounts["employee-1"],
             vehicles=vehicles,
             services=services,
         )
         active_created = self._create_active_contracts(
-            today=today,
+            today=schedule_date,
             customers=(accounts["customer-1"], accounts["customer-2"]),
             employee=accounts["employee-1"],
             vehicles=vehicles,
         )
         future_created = self._create_future_contracts(
-            today=today,
+            today=schedule_date,
             customers=(accounts["customer-1"], accounts["customer-2"]),
             vehicles=vehicles,
         )
@@ -69,6 +71,20 @@ class Command(BaseCommand):
             "Пароль для всех демо-аккаунтов: "
             f"{self.DEMO_PASSWORD}"
         )
+
+    def _get_schedule_date(self, fallback):
+        first_demo_contract = (
+            RentalContract.objects.filter(
+                vehicle__vin__startswith="DEMO",
+                created_by__username="employee-1",
+            )
+            .order_by("created_at", "pk")
+            .values_list("created_at", flat=True)
+            .first()
+        )
+        if first_demo_contract is None:
+            return fallback
+        return timezone.localtime(first_demo_contract).date()
 
     def _create_accounts(self, today):
         account_specs = (
