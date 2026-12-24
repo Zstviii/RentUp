@@ -1,9 +1,14 @@
 from decimal import Decimal
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.utils import timezone
 
+from apps.accounts.models import UserProfile
+from apps.accounts.permissions import has_role
+from apps.audit.models import AuditEntry
+from apps.audit.services import record_action
 from apps.fleet.models import Tariff, Vehicle
 
 
@@ -22,7 +27,7 @@ def _get_vehicle_or_raise(vehicle_id, *, lock=False):
     _validate_vehicle_id(vehicle_id)
     vehicles = Vehicle.objects.select_related("tariff")
     if lock:
-        vehicles = vehicles.select_for_update()
+        vehicles = vehicles.select_for_update(of=("self",))
 
     try:
         return vehicles.get(pk=vehicle_id)
@@ -48,13 +53,7 @@ def validate_vehicle_status(vehicle, status):
         raise ValueError(f"Неизвестное состояние автомобиля: {status}")
 
     if status == Vehicle.Status.ARCHIVED:
-        has_active_contract = vehicle.contracts.filter(
-            status__in=("confirmed", "in_rent")
-        ).exists()
-        if has_active_contract:
-            raise ValidationError(
-                "Нельзя архивировать автомобиль с действующим договором."
-            )
+        raise ValidationError("Для архивирования используйте отдельное действие.")
 
     if status == Vehicle.Status.READY and not vehicle.is_ready_for_new_contract():
         raise ValidationError(
@@ -131,6 +130,11 @@ def get_vehicle(*, vehicle_id):
 def find_vehicles(*, vehicle_class=None, status=None, search=None):
     vehicles = Vehicle.objects.select_related("tariff").all()
 
+    if status is None:
+        vehicles = vehicles.filter(
+            status__in=(Vehicle.Status.READY, Vehicle.Status.MAINTENANCE)
+        )
+
     if vehicle_class is not None:
         vehicle_class = _required_text(
             vehicle_class,
@@ -178,6 +182,13 @@ def update_vehicle(
 
     with transaction.atomic():
         vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
+        if (
+            vehicle.status == Vehicle.Status.ARCHIVED
+            or status == Vehicle.Status.ARCHIVED
+        ):
+            raise ValidationError(
+                "Архивирование и восстановление выполняются отдельными действиями."
+            )
         new_vehicle_class = _required_text(
             vehicle_class,
             field_name="класс автомобиля",
@@ -212,9 +223,227 @@ def update_vehicle(
 def set_vehicle_status(*, vehicle_id, status):
     with transaction.atomic():
         vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
+        if (
+            status == Vehicle.Status.ARCHIVED
+            or vehicle.status == Vehicle.Status.ARCHIVED
+        ):
+            raise ValidationError(
+                "Архивирование и восстановление выполняются отдельными действиями."
+            )
         validate_vehicle_status(vehicle, status)
         vehicle.status = status
         vehicle.save(update_fields=["status"])
+    return vehicle
+
+
+def _require_archive_access(actor):
+    if not getattr(actor, "is_active", False) or not has_role(
+        actor, UserProfile.Role.ADMINISTRATOR, UserProfile.Role.MANAGER
+    ):
+        raise PermissionDenied
+
+
+def _has_blocking_contracts(vehicle):
+    return vehicle.contracts.filter(
+        status__in=("confirmed", "in_rent")
+    ).exists()
+
+
+def _archive_action(
+    vehicle,
+    *,
+    actor,
+    action,
+    result,
+    message="",
+    previous=None,
+    new=None,
+):
+    return record_action(
+        action=action,
+        object_type="vehicle",
+        object_id=vehicle.pk,
+        object_label=str(vehicle),
+        result=result,
+        message=message,
+        actor=actor,
+        previous_values=previous or {},
+        new_values=new or {},
+    )
+
+
+def _record_archive_failure(*, vehicle, vehicle_id, actor, action, error):
+    message = (
+        "; ".join(error.messages)
+        if hasattr(error, "messages")
+        else str(error)
+    )
+    if vehicle is not None:
+        _archive_action(
+            vehicle,
+            actor=actor,
+            action=action,
+            result=AuditEntry.Result.FAILURE,
+            message=message,
+            new={"vehicle_id": vehicle_id},
+        )
+        return
+    record_action(
+        action=action,
+        object_type="vehicle",
+        object_id=vehicle_id,
+        object_label=f"Автомобиль ID {vehicle_id}",
+        result=AuditEntry.Result.FAILURE,
+        message=message,
+        actor=actor,
+    )
+
+
+def archive_vehicle(*, vehicle_id, actor=None):
+    _require_archive_access(actor)
+    vehicle = None
+    try:
+        with transaction.atomic():
+            vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
+            if vehicle.status == Vehicle.Status.ARCHIVED:
+                raise ValidationError("Автомобиль уже находится в архиве.")
+            if _has_blocking_contracts(vehicle):
+                raise ValidationError(
+                    "Нельзя архивировать автомобиль с действующим договором."
+                )
+
+            previous_status = vehicle.status
+            vehicle.status = Vehicle.Status.ARCHIVED
+            vehicle.archived_at = timezone.now()
+            vehicle.archived_at_is_unknown = False
+            vehicle.archived_from_status = previous_status
+            vehicle.save(
+                update_fields=(
+                    "status",
+                    "archived_at",
+                    "archived_at_is_unknown",
+                    "archived_from_status",
+                )
+            )
+            _archive_action(
+                vehicle,
+                actor=actor,
+                action=AuditEntry.Action.VEHICLE_ARCHIVED,
+                result=AuditEntry.Result.SUCCESS,
+                previous={"status": previous_status},
+                new={
+                    "status": Vehicle.Status.ARCHIVED,
+                    "archived_at": vehicle.archived_at.isoformat(),
+                    "archived_at_is_unknown": False,
+                },
+            )
+    except (ValueError, ValidationError, Vehicle.DoesNotExist) as error:
+        _record_archive_failure(
+            vehicle=vehicle,
+            vehicle_id=vehicle_id,
+            actor=actor,
+            action=AuditEntry.Action.VEHICLE_ARCHIVED,
+            error=error,
+        )
+        raise
+    except IntegrityError as error:
+        failure = ValidationError(
+            "Не удалось архивировать автомобиль: проверьте действующие договоры."
+        )
+        _record_archive_failure(
+            vehicle=vehicle,
+            vehicle_id=vehicle_id,
+            actor=actor,
+            action=AuditEntry.Action.VEHICLE_ARCHIVED,
+            error=failure,
+        )
+        raise failure from error
+    return vehicle
+
+
+def restore_vehicle(*, vehicle_id, actor=None):
+    _require_archive_access(actor)
+    vehicle = None
+    try:
+        with transaction.atomic():
+            vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
+            if vehicle.status != Vehicle.Status.ARCHIVED:
+                raise ValidationError("Автомобиль не находится в архиве.")
+            if _has_blocking_contracts(vehicle):
+                raise ValidationError(
+                    "Нельзя восстановить автомобиль с действующим договором."
+                )
+
+            restore_status = vehicle.archived_from_status
+            if restore_status not in (
+                Vehicle.Status.READY,
+                Vehicle.Status.MAINTENANCE,
+            ):
+                raise ValidationError(
+                    "Не удалось определить состояние автомобиля до архивирования."
+                )
+            if restore_status == Vehicle.Status.READY:
+                tariff = Tariff.objects.select_for_update().get(pk=vehicle.tariff_id)
+                if (
+                    not tariff.is_active
+                    or tariff.vehicle_class != vehicle.vehicle_class
+                ):
+                    raise ValidationError(
+                        "Для восстановления в состояние «Готов к аренде» нужен "
+                        "активный тариф подходящего класса."
+                    )
+
+            previous_status = vehicle.status
+            archived_at = vehicle.archived_at
+            vehicle.status = restore_status
+            vehicle.archived_at = None
+            vehicle.archived_at_is_unknown = False
+            vehicle.archived_from_status = None
+            vehicle.save(
+                update_fields=(
+                    "status",
+                    "archived_at",
+                    "archived_at_is_unknown",
+                    "archived_from_status",
+                )
+            )
+            _archive_action(
+                vehicle,
+                actor=actor,
+                action=AuditEntry.Action.VEHICLE_RESTORED,
+                result=AuditEntry.Result.SUCCESS,
+                previous={
+                    "status": previous_status,
+                    "archived_at": archived_at.isoformat() if archived_at else "",
+                },
+                new={"status": restore_status},
+            )
+    except (
+        ValueError,
+        ValidationError,
+        Vehicle.DoesNotExist,
+        Tariff.DoesNotExist,
+    ) as error:
+        _record_archive_failure(
+            vehicle=vehicle,
+            vehicle_id=vehicle_id,
+            actor=actor,
+            action=AuditEntry.Action.VEHICLE_RESTORED,
+            error=error,
+        )
+        raise
+    except IntegrityError as error:
+        failure = ValidationError(
+            "Не удалось восстановить автомобиль: проверьте договоры и активность тарифа."
+        )
+        _record_archive_failure(
+            vehicle=vehicle,
+            vehicle_id=vehicle_id,
+            actor=actor,
+            action=AuditEntry.Action.VEHICLE_RESTORED,
+            error=failure,
+        )
+        raise failure from error
     return vehicle
 
 
@@ -223,6 +452,8 @@ def bulk_set_vehicle_status(*, vehicle_ids, status):
     rejected = []
     if status not in {value for value, _ in Vehicle.Status.choices}:
         raise ValueError("Выберите допустимое состояние автомобиля.")
+    if status == Vehicle.Status.ARCHIVED:
+        raise ValueError("Для архивирования используйте отдельное действие.")
     if not vehicle_ids:
         raise ValueError("Не выбраны автомобили.")
 
@@ -275,13 +506,6 @@ def bulk_set_tariff_status(*, tariff_ids, is_active):
     return success, rejected
 
 
-def archive_vehicle(*, vehicle_id):
-    return set_vehicle_status(
-        vehicle_id=vehicle_id,
-        status=Vehicle.Status.ARCHIVED,
-    )
-
-
 def is_vehicle_ready_for_new_contract(*, vehicle_id):
     vehicle = _get_vehicle_or_raise(vehicle_id)
     return vehicle.is_ready_for_new_contract()
@@ -290,6 +514,8 @@ def is_vehicle_ready_for_new_contract(*, vehicle_id):
 @transaction.atomic
 def delete_vehicle(*, vehicle_id):
     vehicle = _get_vehicle_or_raise(vehicle_id, lock=True)
+    if vehicle.status == Vehicle.Status.ARCHIVED:
+        raise ValidationError("Архивный автомобиль нельзя удалить.")
     if vehicle.contracts.exists():
         raise ValidationError(
             "Нельзя удалить автомобиль, связанный с договорами аренды."

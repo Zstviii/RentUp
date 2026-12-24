@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from apps.fleet.presentation import vehicle_class_label
 
@@ -96,6 +97,17 @@ class Vehicle(models.Model):
         choices=Status.choices,
         default=Status.READY,
     )
+    archived_at = models.DateTimeField(null=True, blank=True)
+    archived_at_is_unknown = models.BooleanField(default=False)
+    archived_from_status = models.CharField(
+        max_length=20,
+        choices=(
+            (Status.READY, Status.READY.label),
+            (Status.MAINTENANCE, Status.MAINTENANCE.label),
+        ),
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         constraints = [
@@ -106,6 +118,23 @@ class Vehicle(models.Model):
             models.CheckConstraint(
                 condition=models.Q(status__in=("ready", "maintenance", "archived")),
                 name="vehicle_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        status="archived",
+                        archived_at__isnull=False,
+                        archived_from_status__isnull=False,
+                        archived_from_status__in=("ready", "maintenance"),
+                    )
+                    | models.Q(
+                        status__in=("ready", "maintenance"),
+                        archived_at__isnull=True,
+                        archived_at_is_unknown=False,
+                        archived_from_status__isnull=True,
+                    )
+                ),
+                name="vehicle_archive_metadata_consistent",
             ),
         ]
 
@@ -120,8 +149,39 @@ class Vehicle(models.Model):
                 )
 
     def save(self, *args, **kwargs):
+        if self.status == self.Status.ARCHIVED:
+            if self.archived_at is None:
+                self.archived_at = timezone.now()
+            if self.archived_from_status is None:
+                previous_status = None
+                if self.pk:
+                    previous_status = (
+                        type(self).objects.filter(pk=self.pk)
+                        .values_list("status", flat=True)
+                        .first()
+                    )
+                self.archived_from_status = (
+                    previous_status
+                    if previous_status in (self.Status.READY, self.Status.MAINTENANCE)
+                    else self.Status.MAINTENANCE
+                )
+        else:
+            self.archived_at = None
+            self.archived_at_is_unknown = False
+            self.archived_from_status = None
+
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                "archived_at",
+                "archived_at_is_unknown",
+                "archived_from_status",
+            }
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    @property
+    def class_label(self):
+        return vehicle_class_label(self.vehicle_class)
 
     def is_ready_for_new_contract(self) -> bool:
         return (

@@ -132,6 +132,11 @@ class RentalContract(models.Model):
             raise ValidationError(
                 {"ends_at": "Окончание договора должно быть позже его начала."}
             )
+        if self.status in {self.Status.CONFIRMED, self.Status.IN_RENT} and self.vehicle_id:
+            if self.vehicle.status != self.vehicle.Status.READY:
+                raise ValidationError(
+                    {"vehicle": "Договор можно подтвердить только для готового автомобиля."}
+                )
 
     def save(self, *args, **kwargs):
         self.full_clean()

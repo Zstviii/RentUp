@@ -26,6 +26,14 @@ class AuditEntry(models.Model):
             "Исторические данные профиля",
         )
         DATA_IMPORTED = "data_imported", "Импорт данных"
+        VEHICLE_CREATED = "vehicle_created", "Создание автомобиля"
+        VEHICLE_UPDATED = "vehicle_updated", "Изменение автомобиля"
+        VEHICLE_DELETED = "vehicle_deleted", "Удаление автомобиля"
+        VEHICLE_ARCHIVED = "vehicle_archived", "Архивирование автомобиля"
+        VEHICLE_RESTORED = "vehicle_restored", "Восстановление автомобиля"
+        TARIFF_CREATED = "tariff_created", "Создание тарифа"
+        TARIFF_UPDATED = "tariff_updated", "Изменение тарифа"
+        TARIFF_DELETED = "tariff_deleted", "Удаление тарифа"
         BULK_VEHICLE_STATUS = "bulk_vehicle_status", "Массовое состояние автомобилей"
         BULK_TARIFF_STATUS = "bulk_tariff_status", "Массовая активность тарифов"
         BACKUP_CREATED = "backup_created", "Создание резервной копии"

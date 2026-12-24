@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -18,12 +18,14 @@ from apps.fleet.services import (
     find_vehicles,
     get_vehicle,
     is_vehicle_ready_for_new_contract,
+    restore_vehicle,
     update_vehicle,
 )
 
 
 class FleetStorageTests(TestCase):
     def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(username="fleet-admin")
         self.tariff = create_tariff(
             name="Тестовый тариф",
             vehicle_class="economy",
@@ -99,7 +101,7 @@ class FleetStorageTests(TestCase):
         self.assertEqual(saved_vehicle.fuel_level, Decimal("75.00"))
 
     def test_archive_vehicle_removes_it_from_rental_availability(self):
-        archived_vehicle = archive_vehicle(vehicle_id=self.vehicle.pk)
+        archived_vehicle = archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
 
         self.assertEqual(archived_vehicle.status, Vehicle.Status.ARCHIVED)
         self.assertFalse(is_vehicle_ready_for_new_contract(vehicle_id=self.vehicle.pk))
@@ -126,7 +128,7 @@ class FleetStorageTests(TestCase):
         )
 
         with self.assertRaises(ValidationError):
-            archive_vehicle(vehicle_id=self.vehicle.pk)
+            archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
 
         self.vehicle.refresh_from_db()
         self.assertEqual(self.vehicle.status, Vehicle.Status.READY)
