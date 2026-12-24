@@ -3,62 +3,41 @@
 {% block title %}RentUp — прокат автомобилей{% endblock %}
 
 {% block content %}
-{% if user_role == "customer" %}
-    <section class="page-heading">
-        <div>
-            <p class="eyebrow">Личный кабинет</p>
-            <h1>Моя аренда</h1>
-        </div>
-    </section>
-    <section class="stats-grid" aria-label="Моя аренда">
-        <a class="stat-card" href="{% url 'contracts:list' %}">
-            <span class="stat-label">Договоры в работе</span>
-            <strong>{{ active_contract_count }}</strong>
-            <span class="stat-link">Посмотреть договоры</span>
-        </a>
-        <a class="stat-card" href="{% url 'notifications:list' %}">
-            <span class="stat-label">Непрочитанные уведомления</span>
-            <strong>{{ unread_notifications_count|default:"0" }}</strong>
-            <span class="stat-link">Открыть уведомления</span>
-        </a>
-    </section>
-{% else %}
-    <section class="page-heading">
-        <div>
-            <p class="eyebrow">Рабочее пространство</p>
-            <h1>Аренда автомобилей</h1>
-            <p class="muted">Клиенты, автопарк и договоры в одном месте.</p>
-        </div>
-        <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить аренду</a>
-    </section>
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">Рабочее пространство</p>
+        <h1>Аренда автомобилей</h1>
+        <p class="muted">Клиенты, автопарк и договоры в одном месте.</p>
+    </div>
+    <a class="button button-primary" href="{% url 'contracts:create' %}">Оформить аренду</a>
+</section>
 
-    <section class="stats-grid dashboard-stats" aria-label="Сводка">
-        <a class="stat-card" href="{% url 'accounts:customers' %}">
-            <span class="stat-label">Клиенты</span>
-            <strong>{{ client_count }}</strong>
-            <span class="stat-link">Открыть список</span>
-        </a>
-        <a class="stat-card" href="{% url 'contracts:list' %}">
-            <span class="stat-label">Договоры в работе</span>
-            <strong>{{ active_contract_count }}</strong>
-            <span class="stat-link">Открыть договоры</span>
-        </a>
-        <a class="stat-card" href="{% url 'fleet:list' %}">
-            <span class="stat-label">Автомобили</span>
-            <strong>{{ vehicle_count }}</strong>
-            <span class="stat-link">Открыть список</span>
-        </a>
-    </section>
+<section class="stats-grid dashboard-stats" aria-label="Сводка">
+    <a class="stat-card" href="{% url 'accounts:customers' %}">
+        <span class="stat-label">Клиенты</span>
+        <strong>{{ client_count }}</strong>
+        <span class="stat-link">Открыть список</span>
+    </a>
+    <a class="stat-card" href="{% url 'contracts:list' %}">
+        <span class="stat-label">Договоры в работе</span>
+        <strong>{{ active_contract_count }}</strong>
+        <span class="stat-link">Открыть договоры</span>
+    </a>
+    <a class="stat-card" href="{% url 'fleet:list' %}">
+        <span class="stat-label">Автомобили</span>
+        <strong>{{ vehicle_count }}</strong>
+        <span class="stat-link">Открыть список</span>
+    </a>
+</section>
 
-    <section class="action-panel">
-        <div>
-            <h2>Начать работу</h2>
-            <p class="muted">Найдите проверенного клиента или оформите договор аренды.</p>
-        </div>
-        <div class="action-links">
-            <a class="button button-primary" href="{% url 'accounts:customers' %}">Найти клиента</a>
-            <a class="button button-secondary" href="{% url 'contracts:list' %}">Посмотреть договоры</a>
-        </div>
-    </section>
-{% endif %}
+<section class="action-panel">
+    <div>
+        <h2>Начать работу</h2>
+        <p class="muted">Найдите проверенного клиента или оформите договор аренды.</p>
+    </div>
+    <div class="action-links">
+        <a class="button button-primary" href="{% url 'accounts:customers' %}">Найти клиента</a>
+        <a class="button button-secondary" href="{% url 'contracts:list' %}">Посмотреть договоры</a>
+    </div>
+</section>
 {% endblock %}

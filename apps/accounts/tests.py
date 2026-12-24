@@ -12,6 +12,7 @@ from apps.accounts.models import UserProfile
 from apps.audit.models import AuditEntry
 from apps.contracts.models import RentalContract
 from apps.fleet.models import Tariff, Vehicle
+from apps.notifications.models import Notification
 
 User = get_user_model()
 PASSWORD = "Test-Password-Only-2026!"
@@ -833,6 +834,30 @@ class RoleAndDataAccessTests(TestCase):
         response = self.client.get(reverse("contracts:create"))
 
         self.assertEqual(response.status_code, 403)
+
+    def test_dashboard_prioritizes_return_and_only_shows_personal_events(self):
+        self.client.force_login(self.customer)
+        self.assertContains(self.client.get(reverse("home")), "Активных аренд пока нет")
+        self.employee_contract.status = RentalContract.Status.CONFIRMED
+        self.employee_contract.save()
+        self.assertEqual(self.client.get(reverse("home")).context["current"], self.employee_contract)
+        active = self._make_contract(customer=self.customer, owner=self.employee)
+        active.status = RentalContract.Status.IN_RENT
+        active.starts_at = timezone.now() - timedelta(days=2)
+        active.ends_at = timezone.now() - timedelta(hours=1)
+        active.save()
+        for owner in (self.customer, self.manager_customer):
+            Notification.objects.create(
+                user=owner, title=f"Событие {owner.pk}",
+                event_type=Notification.EventType.VEHICLE_ISSUED, message="Выдача",
+            )
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.context["current"], active)
+        self.assertEqual(response.context["other_rentals"], [self.employee_contract])
+        self.assertContains(response, "Срок возврата прошёл")
+        self.assertContains(response, f"Событие {self.customer.pk}")
+        self.assertNotContains(response, f"Событие {self.manager_customer.pk}")
+        self.assertNotContains(response, reverse("contracts:detail", args=[self.manager_contract.pk]))
 
     def test_customer_has_no_directory_links_or_access(self):
         self.client.force_login(self.customer)

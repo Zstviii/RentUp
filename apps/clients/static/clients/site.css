@@ -1611,3 +1611,116 @@ tbody tr:last-child td {
         gap: 8px;
     }
 }
+
+.rental-home {
+    overflow-wrap: anywhere;
+}
+
+.rental-home .page-heading h1 {
+    margin: 0;
+}
+
+.rental-overview {
+    position: relative;
+    overflow: hidden;
+    padding: clamp(22px, 4vw, 44px);
+    margin-bottom: 20px;
+    border-radius: 22px;
+    color: white;
+    background: linear-gradient(112deg, #103e32, #1e6751);
+}
+
+.route-art {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    width: 39%;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.rental-summary {
+    position: relative;
+    max-width: 62%;
+}
+
+.rental-summary .eyebrow {
+    color: #c5f9bb;
+}
+
+.rental-summary h2 {
+    font-size: clamp(30px, 4vw, 44px);
+    line-height: 1.15;
+    margin: 10px 0 4px;
+}
+
+.rental-summary .button {
+    color: var(--green-dark);
+    background: #c5f9bb;
+}
+
+.rental-summary .button:hover {
+    background: white;
+}
+
+.rental-dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 32px;
+    margin: 24px 0;
+}
+
+.rental-dates dt {
+    font-size: 13px;
+    color: #c4ded4;
+}
+
+.rental-dates dd {
+    font-size: 17px;
+    font-weight: 600;
+    margin: 2px 0 0;
+}
+
+.rental-home .section-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.rental-row {
+    display: grid;
+    gap: 3px;
+    padding: 13px 0;
+    color: var(--ink);
+    border-top: 1px solid var(--line);
+}
+
+.rental-row span {
+    color: #51675e;
+    font-size: 14px;
+}
+
+.new-event strong::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    background: var(--green);
+    border-radius: 50%;
+}
+
+.rental-guide {
+    padding-left: 20px;
+    margin-bottom: 0;
+}
+
+.rental-guide li {
+    padding: 6px;
+}
+
+@media (max-width: 820px) {
+    .route-art { display: none; }
+    .rental-summary { max-width: none; }
+    .rental-dates { gap: 12px 18px; }
+    .rental-home .page-heading { gap: 14px; }
+}
