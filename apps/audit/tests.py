@@ -24,6 +24,20 @@ class AuditJournalTests(TestCase):
         audit_changes = html.split('<details class="audit-changes">', 1)[1]
         return audit_changes.split("<summary>", 1)[1].split("</summary>", 1)[0]
 
+    def test_document_numbers_are_redacted_recursively(self):
+        from apps.audit.services import record_action
+
+        entry = record_action(
+            action=AuditEntry.Action.VEHICLE_UPDATED,
+            object_type="vehicle",
+            object_label="Тест",
+            previous_values={"document_number": "before"},
+            new_values={"rows": [{"driving_license_number": "after", "id": 1}]},
+        )
+        entry.refresh_from_db()
+        self.assertEqual(entry.previous_values["document_number"], "[скрыто]")
+        self.assertEqual(entry.new_values["rows"], [{"driving_license_number": "[скрыто]", "id": 1}])
+
     def test_customer_changes_store_previous_and_new_values(self):
         user = get_user_model().objects.create_user(
             username="audit-customer",

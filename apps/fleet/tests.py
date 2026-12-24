@@ -165,6 +165,185 @@ class FleetStorageTests(TestCase):
             get_vehicle(vehicle_id=999)
 
 
+class VehicleArchiveLifecycleTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="archive-admin",
+        )
+        self.manager = get_user_model().objects.create_user(
+            username="archive-manager",
+        )
+        self.manager.profile.role = UserProfile.Role.MANAGER
+        self.manager.profile.save(update_fields=("role",))
+        self.employee = get_user_model().objects.create_user(
+            username="archive-employee",
+        )
+        self.employee.profile.role = UserProfile.Role.EMPLOYEE
+        self.employee.profile.save(update_fields=("role",))
+        self.tariff = create_tariff(
+            name="Архивный тестовый тариф",
+            vehicle_class="economy",
+            daily_rate=Decimal("3000.00"),
+            hourly_rate=Decimal("120.00"),
+        )
+        self.vehicle = create_vehicle(
+            registration_number="АРХ00143",
+            vin="ARCH0000000000001",
+            make="Тест",
+            model="Архив",
+            vehicle_class="economy",
+            tariff_id=self.tariff.pk,
+        )
+
+    def test_archive_services_reject_unauthorized_actors(self):
+        for actor in (None, self.employee):
+            for operation in (archive_vehicle, restore_vehicle):
+                with self.assertRaises(PermissionDenied):
+                    operation(vehicle_id=self.vehicle.pk, actor=actor)
+
+    def test_manager_confirms_both_actions_and_dashboard_tracks_fleet(self):
+        self.client.force_login(self.manager)
+        for name, count in (("archive_vehicle", 0), ("restore_vehicle", 1)):
+            url = reverse("fleet:" + name, args=(self.vehicle.pk,))
+            self.assertContains(self.client.get(url + "?q=test"), "?q=test")
+            self.assertEqual(self.client.post(url, follow=True).status_code, 200)
+            self.assertEqual(self.client.get("/").context["vehicle_count"], count)
+
+    def test_invalid_dates_and_unknown_dates_do_not_match(self):
+        archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.manager)
+        self.client.force_login(self.manager)
+        url = reverse("fleet:archive")
+        response = self.client.get(url, {"archived_from": "2026-02-01", "archived_to": "2026-01-01"})
+        self.assertContains(response, "Исправьте ошибки")
+        self.assertNotContains(response, self.vehicle.vin)
+        Vehicle.objects.filter(pk=self.vehicle.pk).update(archived_at_is_unknown=True)
+        self.assertNotContains(self.client.get(url, {"archived_from": "2000-01-01"}), self.vehicle.vin)
+
+    def test_employee_and_customer_cannot_post_actions(self):
+        customer = get_user_model().objects.create_user(username="archive-viewer")
+        customer.profile.role = UserProfile.Role.CUSTOMER
+        customer.profile.verification_status = UserProfile.VerificationStatus.APPROVED
+        customer.profile.driving_license_valid_from = date(2020, 1, 1)
+        customer.profile.save()
+        for user in (self.employee, customer):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(reverse("fleet:archive")).status_code, 403)
+            for name in ("archive_vehicle", "restore_vehicle"):
+                url = reverse("fleet:" + name, args=(self.vehicle.pk,))
+                self.assertEqual(self.client.post(url).status_code, 403)
+
+    def test_archive_vehicle_successfully(self):
+        archived = archive_vehicle(
+            vehicle_id=self.vehicle.pk,
+            actor=self.admin,
+        )
+        self.assertEqual(archived.status, Vehicle.Status.ARCHIVED)
+        self.assertIsNotNone(archived.archived_at)
+        self.assertEqual(
+            archived.archived_from_status,
+            Vehicle.Status.READY,
+        )
+
+    def test_restore_vehicle_successfully(self):
+        archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+        restored = restore_vehicle(
+            vehicle_id=self.vehicle.pk,
+            actor=self.admin,
+        )
+        self.assertEqual(restored.status, Vehicle.Status.READY)
+        self.assertIsNone(restored.archived_at)
+
+    def test_archive_with_active_contract_is_rejected(self):
+        customer = get_user_model().objects.create_user(
+            username="archive-customer",
+        )
+        customer.profile.role = UserProfile.Role.CUSTOMER
+        customer.profile.save(update_fields=("role",))
+        start = timezone.now() + timedelta(days=5)
+        RentalContract.objects.create(
+            customer=customer,
+            vehicle=self.vehicle,
+            tariff=self.tariff,
+            starts_at=start,
+            ends_at=start + timedelta(days=1),
+            status=RentalContract.Status.CONFIRMED,
+        )
+
+        with self.assertRaises(ValidationError):
+            archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, Vehicle.Status.READY)
+
+    def test_repeat_archive_is_rejected(self):
+        archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+
+        with self.assertRaisesMessage(ValidationError, "уже находится в архиве"):
+            archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+
+    def test_restore_with_tariff_conflict_is_rejected(self):
+        archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+        self.tariff.is_active = False
+        self.tariff.save(update_fields=("is_active",))
+
+        with self.assertRaises(ValidationError):
+            restore_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, Vehicle.Status.ARCHIVED)
+
+    def test_archive_state_survives_refresh(self):
+        archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+
+        saved = Vehicle.objects.get(pk=self.vehicle.pk)
+        self.assertEqual(saved.status, Vehicle.Status.ARCHIVED)
+        self.assertIsNotNone(saved.archived_at)
+
+    def test_archive_and_restore_history_is_saved(self):
+        archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+        restore_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+
+        actions = list(
+            AuditEntry.objects.filter(
+                object_type="vehicle",
+                object_id=str(self.vehicle.pk),
+            ).values_list("action", flat=True)
+        )
+        self.assertIn(AuditEntry.Action.VEHICLE_ARCHIVED, actions)
+        self.assertIn(AuditEntry.Action.VEHICLE_RESTORED, actions)
+
+    def test_employee_cannot_archive_or_restore(self):
+        self.client.force_login(self.employee)
+
+        archive_response = self.client.get(
+            reverse("fleet:archive_vehicle", args=(self.vehicle.pk,))
+        )
+        restore_response = self.client.get(
+            reverse("fleet:restore_vehicle", args=(self.vehicle.pk,))
+        )
+
+        self.assertEqual(archive_response.status_code, 403)
+        self.assertEqual(restore_response.status_code, 403)
+
+    def test_archived_vehicle_is_absent_from_regular_list(self):
+        archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("fleet:list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, self.vehicle.registration_number)
+
+    def test_archived_vehicle_is_displayed_in_archive(self):
+        archive_vehicle(vehicle_id=self.vehicle.pk, actor=self.admin)
+        self.client.force_login(self.manager)
+
+        response = self.client.get(reverse("fleet:archive"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.vehicle.registration_number)
+
+
 class FleetInterfaceTests(TestCase):
     def setUp(self):
         self.admin = get_user_model().objects.create_superuser(
