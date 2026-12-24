@@ -1,4 +1,5 @@
 from apps.audit.models import AuditEntry
+from apps.audit.privacy import redact_sensitive_values
 
 
 def record_action(
@@ -24,8 +25,8 @@ def record_action(
         result=result,
         message=message,
         actor=actor,
-        previous_values=previous_values or {},
-        new_values=new_values or {},
+        previous_values=redact_sensitive_values(previous_values or {}),
+        new_values=redact_sensitive_values(new_values or {}),
     )
 
 

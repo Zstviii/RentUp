@@ -130,7 +130,7 @@ def register(request):
                     object_type="user",
                     object_id=user.pk,
                     object_label=f"Пользователь {user.username}",
-                    actor=user,
+                    actor=request.user if preserve_staff_session else user,
                     new_values={
                         "username": user.username,
                         "role": UserProfile.Role.CUSTOMER,

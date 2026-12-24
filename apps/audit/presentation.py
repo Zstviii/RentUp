@@ -4,6 +4,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.accounts.models import UserProfile
+from apps.audit.privacy import is_sensitive_audit_field
 from apps.contracts.models import RentalContract
 from apps.fleet.models import Vehicle
 
@@ -103,6 +104,9 @@ def _format_quantity(value):
 
 
 def _format_value(key, value):
+    if is_sensitive_audit_field(key):
+        return "Скрыто"
+
     if value is None:
         if key == "vehicle_id":
             return "Не указан"

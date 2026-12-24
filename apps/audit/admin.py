@@ -1,5 +1,6 @@
 from django.contrib import admin
 
+from apps.audit.privacy import redact_sensitive_values
 from apps.audit.models import AuditEntry
 
 
@@ -17,6 +18,16 @@ class AuditEntryAdmin(admin.ModelAdmin):
         "result",
         "message",
         "actor",
-        "previous_values",
-        "new_values",
+        "safe_previous",
+        "safe_new",
     )
+
+    exclude = ("previous_values", "new_values")
+
+    @admin.display(description="До изменения")
+    def safe_previous(self, obj):
+        return redact_sensitive_values(obj.previous_values)
+
+    @admin.display(description="После изменения")
+    def safe_new(self, obj):
+        return redact_sensitive_values(obj.new_values)
