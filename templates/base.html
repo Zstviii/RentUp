@@ -78,8 +78,8 @@
                                {% if current_namespace == 'contracts' and current_url != 'create' %}aria-current="page"{% endif %}>Договоры</a>
                             {% if user_role == "administrator" or user_role == "manager" or user_role == "employee" %}
                                 <a href="{% url 'fleet:list' %}"
-                                   class="{% if current_namespace == 'fleet' %}nav-current{% endif %}"
-                                   {% if current_namespace == 'fleet' %}aria-current="page"{% endif %}>Автопарк</a>
+                                   class="{% if current_namespace == 'fleet' and 'tariff' not in request.resolver_match.url_name %}nav-current{% endif %}"
+                                   {% if current_namespace == 'fleet' and 'tariff' not in request.resolver_match.url_name %}aria-current="page"{% endif %}>Автопарк</a>
                                 <a href="{% url 'fleet:tariff_list' %}"
                                    class="{% if request.resolver_match.url_name == 'tariff_list' or request.resolver_match.url_name == 'tariff_create' or request.resolver_match.url_name == 'tariff_detail' %}nav-current{% endif %}">Тарифы</a>
                                 <a href="{% url 'imports:upload' %}"

@@ -237,8 +237,6 @@ def validate_rows(entity, rows):
                     "готов к аренде": Vehicle.Status.READY,
                     "maintenance": Vehicle.Status.MAINTENANCE,
                     "на обслуживании": Vehicle.Status.MAINTENANCE,
-                    "archived": Vehicle.Status.ARCHIVED,
-                    "архивный": Vehicle.Status.ARCHIVED,
                 }
                 if status_value not in status_map:
                     raise ValidationError("Недопустимый статус автомобиля.")

@@ -23,7 +23,7 @@ def dashboard(request):
     contracts = contracts_for_user(request.user)
     context = {
         "client_count": customers.count(),
-        "vehicle_count": Vehicle.objects.count(),
+        "vehicle_count": Vehicle.objects.exclude(status=Vehicle.Status.ARCHIVED).count(),
         "active_contract_count": contracts.filter(
             status__in=(
                 RentalContract.Status.CONFIRMED,

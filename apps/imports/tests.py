@@ -432,6 +432,19 @@ class ImportInterfaceTests(TestCase):
         self.assertContains(preview, "другой класс")
         self.assertFalse(Vehicle.objects.filter(vin="TEST0000000000100").exists())
 
+    def test_vehicle_preview_rejects_archived_status(self):
+        Tariff.objects.create(
+            name="Тариф", vehicle_class="economy", daily_rate="3500", hourly_rate="150",
+        )
+        content = (
+            "registration_number,vin,make,model,vehicle_class,tariff_name,mileage,fuel_level,status\n"
+            "А300АА43,TEST0000000000401,Тест,Архив,economy,Тариф,100,80,archived\n"
+        )
+        response = self.upload(content, name="vehicles.csv", entity="vehicle")
+        self.assertRedirects(response, reverse("imports:preview"))
+        self.assertContains(self.client.get(reverse("imports:preview")), "Недопустимый статус")
+        self.assertEqual(self.client.session["rentup_import_preview"]["valid"], [])
+
     def test_vehicle_preview_rejects_ready_status_with_inactive_tariff(self):
         tariff = Tariff.objects.create(
             name="Неактивный тариф",
