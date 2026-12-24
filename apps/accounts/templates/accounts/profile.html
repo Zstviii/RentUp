@@ -3,6 +3,7 @@
 {% block title %}Профиль — RentUp{% endblock %}
 
 {% block content %}
+<div class="profile-heading"><h1>Мой профиль</h1></div>
 <section class="profile-layout">
     <aside class="panel profile-summary">
         <div class="profile-identity">
@@ -19,7 +20,7 @@
         </div>
         <div class="profile-security">
             <h3>Безопасность</h3>
-            <p class="muted">Изменение пароля находится отдельно от личных данных.</p>
+            <p class="muted">Для смены пароля понадобится текущий пароль.</p>
             <a class="button button-secondary" href="{% url 'accounts:password' %}">Изменить пароль</a>
         </div>
     </aside>
@@ -31,7 +32,12 @@
         </div>
         <form method="post" class="stack-form">
             {% csrf_token %}
-            {{ form.as_p }}
+            {{ form.non_field_errors }}
+            <div class="form-grid">
+                {% for field in form %}
+                    {% include "_field.html" %}
+                {% endfor %}
+            </div>
             <div class="profile-form-actions">
                 <button class="button button-primary" type="submit">Сохранить изменения</button>
             </div>

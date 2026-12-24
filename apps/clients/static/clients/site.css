@@ -401,7 +401,7 @@ a:hover {
     display: grid;
     grid-template-columns: minmax(0, 0.9fr) minmax(360px, 1fr);
     align-items: center;
-    gap: clamp(32px, 7vw, 100px);
+    gap: 20px;
     width: min(940px, 100%);
     min-height: min(620px, calc(100vh - 180px));
     margin: 0 auto;
@@ -501,13 +501,6 @@ a:hover {
     gap: 16px;
 }
 
-.auth-field-username,
-.auth-field-email,
-.auth-field-password1,
-.auth-field-password2 {
-    grid-column: span 2;
-}
-
 .auth-help {
     color: var(--muted);
     font-size: 12px;
@@ -530,7 +523,7 @@ a:hover {
 .profile-layout {
     display: grid;
     grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.5fr);
-    align-items: stretch;
+    align-items: start;
     gap: 18px;
     width: min(940px, 100%);
     margin: 0 auto;
@@ -622,7 +615,7 @@ a:hover {
 
 .profile-form-actions {
     display: flex;
-    justify-content: flex-end;
+    justify-content: flex-start;
     padding-top: 4px;
 }
 
@@ -1543,13 +1536,6 @@ tbody tr:last-child td {
         grid-template-columns: 1fr;
     }
 
-    .auth-field-username,
-    .auth-field-email,
-    .auth-field-password1,
-    .auth-field-password2 {
-        grid-column: 1;
-    }
-
     .verification-actions {
         grid-template-columns: 1fr;
     }
@@ -1930,4 +1916,75 @@ td .compact-form select { min-height: 38px; padding-block: 6px; }
     .bulk-actions .form-field { max-width: none; }
     .bulk-actions .form-actions, .bulk-actions .button { width: 100%; }
     .page-heading > .form-actions, .page-heading > .form-actions .button { width: 100%; }
+}
+
+/* Account and identity pages */
+.auth-login-layout .auth-intro,
+.profile-identity,
+.identity-heading {
+    background: linear-gradient(120deg, #103e32, #20684f);
+    padding: clamp(22px, 3vw, 36px);
+    border-radius: 20px;
+    color: white;
+    overflow-wrap: anywhere;
+}
+
+.auth-login-layout .auth-intro { position: relative; min-height: 480px; overflow: hidden; }
+.auth-login-layout .route-art { top: auto; bottom: -14%; width: 100%; transform: none; }
+.auth-login-layout .auth-intro .muted,
+.profile-summary .profile-username,
+.identity-heading .muted { color: #dbefe5; }
+.auth-login-layout .eyebrow, .profile-identity .eyebrow, .identity-heading .eyebrow { color: #c5f9bb; }
+.auth-register .auth-intro { margin-bottom: 24px; }
+.auth-register .auth-form { counter-reset: step; }
+.auth-fieldset legend::before {
+    counter-increment: step;
+    content: counter(step);
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-right: 10px;
+    border-radius: 50%;
+    font-size: 14px;
+    background: var(--green-soft);
+    color: var(--green-dark);
+}
+.auth-fieldset legend { padding: 0 12px 0 0; }
+.auth-fields-grid { align-items: start; }
+.auth-fields-grid .field-phone, .profile-layout .field-email { grid-column: 1 / -1; }
+.auth-help, .helptext { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.auth-help ul, .helptext ul { margin: 0; padding-left: 18px; }
+.errorlist { margin: 0; padding: 0; list-style: none; color: var(--red); font-size: 14px; }
+[aria-invalid="true"] { border-color: var(--red); }
+.profile-heading { width: min(940px, 100%); margin: 0 auto 24px; }
+.profile-layout .profile-summary { padding: 0; border: 0; border-radius: 20px; }
+.profile-identity { border-radius: 20px 20px 0 0; }
+.profile-identity .profile-avatar, .profile-identity .profile-role { background: #c5f9bb; }
+.profile-security { margin: 0; padding: 24px; border: 0; }
+.profile-form-panel .stack-form { gap: 20px; }
+.account-page { max-width: 760px; margin-inline: auto; }
+.account-page .form-panel { max-width: none; }
+.account-page .status-pill, .account-page .message { margin-bottom: 16px; }
+.account-page .form-actions { margin-top: 4px; }
+.account-page .field-role { grid-column: 1 / -1; }
+.account-page .page-heading > a { font-weight: 600; }
+.detail-list dd { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.detail-list dt { min-width: 35%; }
+.detail-grid .panel { overflow-wrap: anywhere; }
+.identity-heading .button { color: var(--green-dark); background: #c5f9bb; }
+.identity-heading .button:hover { background: white; }
+.record-list .table-link { overflow-wrap: anywhere; }
+
+@media (max-width: 820px) {
+    .auth-login-layout .auth-intro { min-height: 0; }
+    .auth-login-layout .auth-intro .muted { margin: 0; }
+}
+
+@media (max-width: 540px) {
+    .detail-list div { flex-direction: column; gap: 3px; }
+    .detail-list dd { text-align: left; }
+    .profile-identity { padding: 20px; }
+    .profile-identity .profile-avatar { float: left; margin: 0 14px 8px 0; width: 46px; height: 46px; font-size: 22px; }
+    .profile-security { padding: 16px 20px; }
 }

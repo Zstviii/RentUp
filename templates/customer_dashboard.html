@@ -9,17 +9,7 @@
         <a class="button button-secondary" href="{% url 'contracts:list' %}">Посмотреть договоры →</a>
     </div>
     <section class="rental-overview">
-        <svg class="route-art" viewBox="0 0 420 300" fill="none" aria-hidden="true">
-            <g stroke="#82bda5" stroke-width="2" opacity=".32">
-                <path d="M55 0l160 300M125 0l160 300M310 0L90 300M410 0L190 300M0 110l420 108M0 25l420 108M0 235l420-120"/>
-                <path stroke-width="10" d="M0 190Q170 200 220 60T450 70M112 320L355 167l80 93"/>
-            </g>
-            <path d="M20 250l95-55q17-10 34-2l38 18q20 8 31-9l66-98" stroke="#b2efb7" stroke-width="5" stroke-linecap="round" stroke-dasharray="8 10"/>
-            <circle cx="20" cy="250" r="9" fill="white"/>
-            <circle cx="284" cy="104" r="38" fill="#c5f9bb" opacity=".15"/>
-            <path d="M284 105q-30-33-30-51a30 30 0 1 1 60 0q0 18-30 51" fill="#c5f9bb"/>
-            <circle cx="284" cy="54" r="11" fill="#144b3c"/>
-        </svg>
+        {% include "_route_art.html" %}
         <div class="rental-summary">
             {% if current %}
                 <p class="eyebrow">

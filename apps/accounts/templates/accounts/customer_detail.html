@@ -4,12 +4,15 @@
 
 {% block content %}
 <div class="breadcrumbs"><a href="{% url 'accounts:customers' %}">Клиенты</a><span>/</span><span>Профиль клиента</span></div>
-<section class="page-heading">
+<section class="page-heading identity-heading">
     <div>
         <p class="eyebrow">Аккаунт клиента</p>
         <h1>{{ customer.get_full_name|default:customer.username }}</h1>
-        <p class="muted">{{ customer.username }}</p>
+        <p class="muted">@{{ customer.username }} · {{ customer.profile.get_verification_status_display }}</p>
     </div>
+    {% if customer.is_active and customer.profile.verification_status == "approved" %}
+        <a class="button button-primary" href="{% url 'contracts:create' %}?customer_id={{ customer.pk }}">Оформить договор</a>
+    {% endif %}
 </section>
 
 <section class="detail-grid">
@@ -37,8 +40,9 @@
         <ul class="record-list">
             {% for contract in contracts %}
                 <li>
-                    <a href="{% url 'contracts:detail' contract_id=contract.pk %}">Договор №{{ contract.pk }}</a>
+                    <a class="table-link" href="{% url 'contracts:detail' contract_id=contract.pk %}">Договор №{{ contract.pk }} · {{ contract.vehicle }}</a>
                     <span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span>
+                    <small>{{ contract.starts_at|date:"d.m.Y H:i" }} — {{ contract.ends_at|date:"d.m.Y H:i" }}</small>
                 </li>
             {% endfor %}
         </ul>

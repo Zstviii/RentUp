@@ -3,6 +3,7 @@
 {% block title %}Проверка регистрации — RentUp{% endblock %}
 
 {% block content %}
+<div class="account-page">
 <section class="page-heading">
     <div>
         <p class="eyebrow">Регистрация клиента</p>
@@ -27,6 +28,7 @@
         <h2>Дополните данные В/У</h2>
         <p class="muted">Дата выдачи удостоверения не указана в аккаунте. После отправки данные проверит руководитель или администратор.</p>
     {% else %}
+        <h2>Анкета отправлена</h2>
         <span class="status-pill status-pending">Ожидает проверки</span>
         <p class="muted">До подтверждения остальные разделы RentUp недоступны. Если проверяющему понадобятся исправления, его комментарий появится здесь.</p>
     {% endif %}
@@ -47,4 +49,5 @@
         </form>
     {% endif %}
 </section>
+</div>
 {% endblock %}

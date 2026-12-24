@@ -20,32 +20,29 @@
             <fieldset class="auth-fieldset">
                 <legend>Учётная запись</legend>
                 <div class="auth-fields-grid">
-                    {% for field in form %}
-                        {% if field.name == "username" or field.name == "email" or field.name == "password1" or field.name == "password2" %}
-                            <div class="form-field auth-field-{{ field.name }}{% if field.errors %} field-invalid{% endif %}">
-                                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                {{ field }}
-                                {% if field.help_text %}<div class="auth-help">{{ field.help_text }}</div>{% endif %}
-                                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
-                            </div>
-                        {% endif %}
-                    {% endfor %}
+                    {% include "_field.html" with field=form.username %}
+                    {% include "_field.html" with field=form.email %}
+                    {% include "_field.html" with field=form.password1 %}
+                    {% include "_field.html" with field=form.password2 %}
                 </div>
             </fieldset>
 
             <fieldset class="auth-fieldset">
-                <legend>Данные клиента</legend>
+                <legend>Контактные данные</legend>
                 <div class="auth-fields-grid">
-                    {% for field in form %}
-                        {% if field.name == "first_name" or field.name == "last_name" or field.name == "phone" or field.name == "document_number" or field.name == "driving_license_number" or field.name == "driving_license_valid_from" or field.name == "driving_license_expires_on" %}
-                            <div class="form-field{% if field.errors %} field-invalid{% endif %}">
-                                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                {{ field }}
-                                {% if field.help_text %}<div class="auth-help">{{ field.help_text }}</div>{% endif %}
-                                {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
-                            </div>
-                        {% endif %}
-                    {% endfor %}
+                    {% include "_field.html" with field=form.first_name %}
+                    {% include "_field.html" with field=form.last_name %}
+                    {% include "_field.html" with field=form.phone %}
+                </div>
+            </fieldset>
+
+            <fieldset class="auth-fieldset">
+                <legend>Документы</legend>
+                <div class="auth-fields-grid">
+                    {% include "_field.html" with field=form.document_number %}
+                    {% include "_field.html" with field=form.driving_license_number %}
+                    {% include "_field.html" with field=form.driving_license_valid_from %}
+                    {% include "_field.html" with field=form.driving_license_expires_on %}
                 </div>
             </fieldset>
 
