@@ -40,9 +40,11 @@
             </div>
         </details>
         <div class="form-actions filter-actions">
-            <button class="button button-primary" type="submit">Применить фильтры</button>
-            <a class="button button-reset" href="{% url 'contracts:list' %}">Сбросить</a>
             <a class="button button-export" href="{% url 'contracts:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Экспорт CSV</a>
+            <div class="filter-controls">
+                <button class="button button-primary" type="submit">Применить фильтры</button>
+                <a class="button button-reset" href="{% url 'contracts:list' %}">Сбросить</a>
+            </div>
         </div>
     </details>
 </form>

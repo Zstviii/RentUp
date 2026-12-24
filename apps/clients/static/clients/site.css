@@ -289,8 +289,12 @@ a:hover {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
 }
 
-.filter-actions {
-    justify-content: flex-start;
+.filter-actions,
+.filter-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
 }
 
 .filter-actions .button-primary {
@@ -1745,7 +1749,7 @@ tbody tr:last-child td {
 .work-schedule > p { margin: 24px 0 4px; }
 .period-panel { display: flex; align-items: end; flex-wrap: wrap; gap: 14px; }
 .period-panel .filter-grid { flex: 1 1 380px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.period-panel .form-actions { margin: 0; }
+.period-panel .form-actions { margin: 0 0 0 auto; }
 .analytics-stats .stat-card { min-height: 120px; gap: 14px; }
 .analytics-stats .stat-card strong { font-size: clamp(24px, 2.5vw, 34px); overflow-wrap: anywhere; }
 .revenue-card { background: var(--green-dark); color: white; }
@@ -1818,9 +1822,7 @@ tbody tr:last-child td {
     padding: clamp(16px, 2vw, 24px);
 }
 
-.filter-panel .form-actions { gap: 10px; }
-.filter-panel .button-export { margin-left: auto; }
-.period-panel .button-export { margin-left: 0; }
+.filter-actions > .filter-controls { margin-left: auto; }
 .filter-panel label { font-weight: 600; }
 .advanced-filter-disclosure > summary { padding-block: 5px; }
 .bulk-actions {
@@ -1914,7 +1916,7 @@ td .compact-form select { min-height: 38px; padding-block: 6px; }
 @media (max-width: 720px) {
     .mobile-filter-disclosure.has-filters > summary { color: var(--green); }
     .mobile-filter-disclosure.has-filters:not([open]) > summary::after { content: "Уточнить поиск"; }
-    .filter-panel .button-export { margin-left: 0; }
+    .filter-actions .button { font-size: 14px; padding-inline: 10px; }
     .form-actions .button, .page-heading > .button { min-height: 44px; }
     .bulk-actions .form-field { max-width: none; }
     .bulk-actions .form-actions, .bulk-actions .button { width: 100%; }
