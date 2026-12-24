@@ -10,11 +10,11 @@
         <a class="button button-primary" href="{% url 'fleet:tariff_create' %}">Новый тариф</a>
     </div>
 </section>
-<section class="panel table-wrap">
+<section class="panel">
     <form method="post" action="{% url 'fleet:bulk_tariff_status' %}" id="tariff-bulk-form">
         {% csrf_token %}
         <input type="hidden" name="confirmed" value="yes">
-        <div class="form-grid">
+        <div class="bulk-actions">
             <div class="form-field">
                 <label for="tariff-bulk-status">Активность</label>
                 <select id="tariff-bulk-status" name="is_active" required>
@@ -23,48 +23,25 @@
                     <option value="false">Деактивировать</option>
                 </select>
             </div>
+            <p class="muted" aria-live="polite">Выбрано объектов: <strong id="tariff-selected-count">0</strong></p>
+            <div class="form-actions">
+                <button class="button button-secondary" type="button" id="tariff-select-all">Выбрать все на странице</button>
+                <button class="button button-primary" type="submit" onclick="return confirm('Выполнить массовое изменение для выбранных тарифов?');">Выполнить</button>
+            </div>
         </div>
-        <p class="muted">Выбрано объектов: <strong id="tariff-selected-count">0</strong></p>
-        <div class="form-actions">
-            <button class="button button-secondary" type="button" id="tariff-select-all">Выбрать все на странице</button>
-            <button class="button button-primary" type="submit" onclick="return confirm('Выполнить массовое изменение для выбранных тарифов?');">Выполнить</button>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th><input type="checkbox" id="tariff-select-toggle" aria-label="Выбрать все тарифы"></th><th>Название</th><th>Класс</th><th>Сутки</th><th>Час</th><th>Просрочка</th><th>Топливо</th><th>Статус</th></tr></thead>
+                <tbody>
+                {% for tariff in tariffs %}
+                    <tr><td><input type="checkbox" name="tariff_ids" value="{{ tariff.pk }}" class="tariff-checkbox" aria-label="Выбрать {{ tariff.name }}"></td><td><a href="{% url 'fleet:tariff_detail' tariff.pk %}">{{ tariff.name }}</a></td><td>{{ tariff.vehicle_class }}</td><td>{{ tariff.daily_rate }} ₽</td><td>{{ tariff.hourly_rate }} ₽</td><td>{{ tariff.late_fee_per_hour }} ₽/ч</td><td>{{ tariff.fuel_fee_per_percent }} ₽/%</td><td>{% if tariff.is_active %}Активен{% else %}Неактивен{% endif %}</td></tr>
+                {% empty %}
+                    <tr><td colspan="8" class="muted">Тарифы не найдены.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
         </div>
-        <table>
-            <thead><tr><th><input type="checkbox" id="tariff-select-toggle" aria-label="Выбрать все тарифы"></th><th>Название</th><th>Класс</th><th>Сутки</th><th>Час</th><th>Просрочка</th><th>Топливо</th><th>Статус</th></tr></thead>
-            <tbody>
-            {% for tariff in tariffs %}
-                <tr><td><input type="checkbox" name="tariff_ids" value="{{ tariff.pk }}" class="tariff-checkbox"></td><td><a href="{% url 'fleet:tariff_detail' tariff.pk %}">{{ tariff.name }}</a></td><td>{{ tariff.vehicle_class }}</td><td>{{ tariff.daily_rate }} ₽</td><td>{{ tariff.hourly_rate }} ₽</td><td>{{ tariff.late_fee_per_hour }} ₽/ч</td><td>{{ tariff.fuel_fee_per_percent }} ₽/%</td><td>{% if tariff.is_active %}Активен{% else %}Неактивен{% endif %}</td></tr>
-            {% empty %}
-                <tr><td colspan="8" class="muted">Тарифы не найдены.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
     </form>
 </section>
-<script>
-(() => {
-    const form = document.getElementById("tariff-bulk-form");
-    const boxes = [...document.querySelectorAll(".tariff-checkbox")];
-    const toggle = document.getElementById("tariff-select-toggle");
-    const selectAll = document.getElementById("tariff-select-all");
-    const count = document.getElementById("tariff-selected-count");
-    const update = () => count.textContent = String(boxes.filter((box) => box.checked).length);
-    toggle?.addEventListener("change", () => {
-        boxes.forEach((box) => { box.checked = toggle.checked; });
-        update();
-    });
-    selectAll?.addEventListener("click", () => {
-        boxes.forEach((box) => { box.checked = true; });
-        toggle.checked = boxes.length > 0;
-        update();
-    });
-    boxes.forEach((box) => box.addEventListener("change", update));
-    form?.addEventListener("submit", (event) => {
-        if (!boxes.some((box) => box.checked)) {
-            event.preventDefault();
-            alert("Выберите хотя бы один тариф.");
-        }
-    });
-})();
-</script>
+{% include "fleet/_bulk_selection.html" with kind="tariff" %}
 {% endblock %}

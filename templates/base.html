@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}RentUp{% endblock %}</title>
     <script>document.documentElement.classList.add("js");</script>
-    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261224-1">
+    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261224-2">
 </head>
 <body>
     <header class="site-header">
@@ -83,7 +83,8 @@
                                    class="{% if current_namespace == 'fleet' and 'tariff' not in request.resolver_match.url_name %}nav-current{% endif %}"
                                    {% if current_namespace == 'fleet' and 'tariff' not in request.resolver_match.url_name %}aria-current="page"{% endif %}>Автопарк</a>
                                 <a href="{% url 'fleet:tariff_list' %}"
-                                   class="{% if request.resolver_match.url_name == 'tariff_list' or request.resolver_match.url_name == 'tariff_create' or request.resolver_match.url_name == 'tariff_detail' %}nav-current{% endif %}">Тарифы</a>
+                                   class="{% if current_namespace == 'fleet' and 'tariff' in current_url %}nav-current{% endif %}"
+                                   {% if current_namespace == 'fleet' and 'tariff' in current_url %}aria-current="page"{% endif %}>Тарифы</a>
                                 <a href="{% url 'imports:upload' %}"
                                    class="{% if current_namespace == 'imports' %}nav-current{% endif %}"
                                    {% if current_namespace == 'imports' %}aria-current="page"{% endif %}>Импорт данных</a>
