@@ -834,16 +834,36 @@ class RoleAndDataAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_customer_sees_only_own_account_and_contract(self):
+    def test_customer_has_no_directory_links_or_access(self):
+        self.client.force_login(self.customer)
+        for url in (
+            reverse("accounts:customers"),
+            reverse("accounts:customer_export"),
+            reverse("accounts:customer_detail", args=(self.customer.pk,)),
+            reverse("accounts:customer_detail", args=(self.manager_customer.pk,)),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+        for url in (
+            reverse("home"),
+            reverse("accounts:profile"),
+            reverse("contracts:list"),
+            reverse("contracts:detail", args=(self.employee_contract.pk,)),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertNotContains(response, reverse("accounts:customers"))
+                self.assertNotContains(response, "Найдите проверенного клиента")
+                self.assertContains(response, reverse("accounts:profile"))
+
+    def test_customer_sees_only_own_contracts(self):
         self.client.force_login(self.customer)
 
-        customers_response = self.client.get(reverse("accounts:customers"))
         contracts_response = self.client.get(reverse("contracts:list"))
         foreign_contract_response = self.client.get(
             reverse("contracts:detail", args=(self.manager_contract.pk,))
         )
 
-        self.assertEqual(customers_response.context["result_count"], 1)
         self.assertEqual(contracts_response.context["result_count"], 1)
         self.assertEqual(foreign_contract_response.status_code, 404)
 

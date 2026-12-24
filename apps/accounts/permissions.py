@@ -45,8 +45,6 @@ def customers_for_user(user):
         return customers
     if role == UserProfile.Role.EMPLOYEE:
         return customers.filter(contracts__created_by=user).distinct()
-    if role == UserProfile.Role.CUSTOMER:
-        return customers.filter(pk=user.pk)
     return customers.none()
 
 

@@ -55,7 +55,9 @@
                 <thead>
                     <tr>
                         <th>Договор</th>
-                        <th>Клиент</th>
+                        {% if user_role != "customer" %}
+                            <th>Клиент</th>
+                        {% endif %}
                         <th>Автомобиль</th>
                         <th>Период</th>
                         <th>Статус</th>
@@ -66,7 +68,9 @@
                     {% for contract in contracts %}
                         <tr>
                             <td><a class="table-link" href="{% url 'contracts:detail' contract_id=contract.pk %}">№{{ contract.pk }}</a></td>
-                            <td><a href="{% url 'accounts:customer_detail' user_id=contract.customer_id %}">{{ contract.customer.get_full_name|default:contract.customer.username }}</a></td>
+                            {% if user_role != "customer" %}
+                                <td><a href="{% url 'accounts:customer_detail' user_id=contract.customer_id %}">{{ contract.customer.get_full_name|default:contract.customer.username }}</a></td>
+                            {% endif %}
                             <td>{{ contract.vehicle }}</td>
                             <td>{{ contract.starts_at|date:"d.m.Y H:i" }} — {{ contract.ends_at|date:"d.m.Y H:i" }}</td>
                             <td><span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span></td>
@@ -79,7 +83,7 @@
     {% else %}
         <div class="empty-state">
             <h2>{% if request.GET %}По заданным условиям договоры не найдены{% else %}Договоров пока нет{% endif %}</h2>
-            <p class="muted">{% if request.GET %}Измените условия или сбросьте фильтры.{% else %}Создайте договор аренды, чтобы начать сценарий выдачи и возврата.{% endif %}</p>
+            <p class="muted">{% if request.GET %}Измените условия или сбросьте фильтры.{% elif user_role == "customer" %}Здесь появятся ваши договоры после оформления аренды.{% else %}Создайте договор аренды, чтобы начать сценарий выдачи и возврата.{% endif %}</p>
             {% if not request.GET and user_role != "customer" %}<a class="button button-primary" href="{% url 'contracts:create' %}">Оформить договор</a>{% endif %}
         </div>
     {% endif %}

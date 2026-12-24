@@ -10,7 +10,9 @@
         <h1>Договор №{{ contract.pk }}</h1>
         <span class="status-pill status-{{ contract.status }}">{{ contract.get_status_display }}</span>
     </div>
-    <a class="button button-secondary" href="{% url 'accounts:customer_detail' user_id=contract.customer_id %}">Профиль клиента</a>
+    {% if user_role != "customer" %}
+        <a class="button button-secondary" href="{% url 'accounts:customer_detail' user_id=contract.customer_id %}">Профиль клиента</a>
+    {% endif %}
 </section>
 
 <section class="detail-grid">

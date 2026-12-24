@@ -506,7 +506,6 @@ def change_password(request):
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
-    UserProfile.Role.CUSTOMER,
 )
 def customer_list(request):
     form = CustomerFilterForm(request.GET)
@@ -531,7 +530,6 @@ def customer_list(request):
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
-    UserProfile.Role.CUSTOMER,
 )
 def customer_export(request):
     form = CustomerFilterForm(request.GET)
@@ -625,7 +623,6 @@ def customer_list_queryset(user, filters):
     UserProfile.Role.ADMINISTRATOR,
     UserProfile.Role.MANAGER,
     UserProfile.Role.EMPLOYEE,
-    UserProfile.Role.CUSTOMER,
 )
 def customer_detail(request, user_id):
     customer = get_object_or_404(
