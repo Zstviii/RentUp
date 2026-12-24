@@ -6,107 +6,86 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}RentUp{% endblock %}</title>
     <script>document.documentElement.classList.add("js");</script>
-    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261224-3">
+    <link rel="stylesheet" href="{% static 'clients/site.css' %}?v=20261224-4">
 </head>
 <body>
     <header class="site-header">
         <div class="site-header-inner">
+            <a class="brand" href="{% url 'home' %}">
+                <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+                    <rect width="36" height="36" rx="11" fill="currentColor"/>
+                    <path d="M8 25 19 11h8v8M14 25l7-9M22 23l3 3" stroke="white" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+                </svg>
+                RentUp
+            </a>
             {% with current_namespace=request.resolver_match.namespace current_url=request.resolver_match.url_name %}
-                <div class="header-top">
-                    <a class="brand" href="{% url 'home' %}">RentUp</a>
-                    <button class="mobile-menu-toggle" type="button" aria-expanded="false"
-                            aria-controls="account-navigation{% if current_namespace != 'accounts' or current_url != 'login' and current_url != 'register' and current_url != 'verification' %} primary-navigation{% endif %}">
-                        <span class="mobile-menu-icon" aria-hidden="true"></span>
-                        <span class="mobile-menu-label-closed">Меню</span>
-                        <span class="mobile-current-page"></span>
-                        <span class="mobile-menu-label-open">Скрыть меню</span>
-                    </button>
-                    {% if request.user.is_authenticated %}
-                        <nav id="account-navigation" class="account-nav" aria-label="Профиль и уведомления">
-                            {% if user_role == "customer" and current_namespace == "accounts" and current_url == "verification" %}
-                                <a href="{% url 'accounts:verification' %}" class="nav-current" aria-current="page">Проверка регистрации</a>
-                            {% else %}
-                                <a href="{% url 'accounts:profile' %}"
-                                   class="{% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}nav-current{% endif %}"
-                                   {% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}aria-current="page"{% endif %}>Профиль</a>
-                                {% if user_role == "administrator" %}
-                                    <a href="{% url 'accounts:admin_users' %}"
-                                       class="{% if current_namespace == 'accounts' and current_url|slice:':6' == 'admin_' %}nav-current{% endif %}"
-                                       {% if current_namespace == 'accounts' and current_url|slice:':6' == 'admin_' %}aria-current="page"{% endif %}>Пользователи</a>
-                                    <a href="{% url 'backups:list' %}"
-                                       class="{% if current_namespace == 'backups' %}nav-current{% endif %}"
-                                       {% if current_namespace == 'backups' %}aria-current="page"{% endif %}>Резервные копии</a>
-                                {% endif %}
-                                {% if user_role == "administrator" or user_role == "manager" %}
-                                    <a href="{% url 'accounts:verification_queue' %}"
-                                       class="{% if current_namespace == 'accounts' and current_url == 'verification_queue' %}nav-current{% endif %}"
-                                       {% if current_namespace == 'accounts' and current_url == 'verification_queue' %}aria-current="page"{% endif %}>Проверка регистраций</a>
-                                {% endif %}
-                                <a href="{% url 'notifications:list' %}"
-                                   class="{% if current_namespace == 'notifications' %}nav-current{% endif %}"
-                                   {% if current_namespace == 'notifications' %}aria-current="page"{% endif %}>
-                                    Уведомления{% if unread_notifications_count %}<span class="notification-count">{{ unread_notifications_count }}</span>{% endif %}
-                                </a>
-                            {% endif %}
-                            <form action="{% url 'accounts:logout' %}" method="post" class="nav-form">
-                                {% csrf_token %}
-                                <button type="submit" class="nav-link">Выйти</button>
-                            </form>
-                        </nav>
-                    {% else %}
-                        <nav id="account-navigation" class="account-nav" aria-label="Вход">
-                            <a href="{% url 'accounts:login' %}"
-                               class="{% if current_namespace == 'accounts' and current_url == 'login' %}nav-current{% endif %}"
-                               {% if current_namespace == 'accounts' and current_url == 'login' %}aria-current="page"{% endif %}>Войти</a>
-                            <a href="{% url 'accounts:register' %}"
-                               class="{% if current_namespace == 'accounts' and current_url == 'register' %}nav-current{% endif %}"
-                               {% if current_namespace == 'accounts' and current_url == 'register' %}aria-current="page"{% endif %}>Регистрация</a>
-                        </nav>
-                    {% endif %}
-                </div>
-                {% if current_namespace != "accounts" or current_url != "login" and current_url != "register" and current_url != "verification" %}
-                    <div id="primary-navigation" class="header-main">
-                        <nav class="primary-nav" aria-label="Основная навигация">
-                            <a href="{% url 'home' %}"
-                               class="{% if current_url == 'home' %}nav-current{% endif %}"
-                               {% if current_url == 'home' %}aria-current="page"{% endif %}>Главная</a>
-                            {% if user_role == "administrator" or user_role == "manager" or user_role == "employee" %}
-                                <a href="{% url 'accounts:customers' %}"
-                                   class="{% if current_namespace == 'accounts' and current_url == 'customers' or current_namespace == 'accounts' and current_url == 'customer_detail' %}nav-current{% endif %}"
-                                   {% if current_namespace == 'accounts' and current_url == 'customers' or current_namespace == 'accounts' and current_url == 'customer_detail' %}aria-current="page"{% endif %}>Клиенты</a>
-                            {% endif %}
-                            <a href="{% url 'contracts:list' %}"
-                               class="{% if current_namespace == 'contracts' and current_url != 'create' %}nav-current{% endif %}"
-                               {% if current_namespace == 'contracts' and current_url != 'create' %}aria-current="page"{% endif %}>Договоры</a>
-                            {% if user_role == "administrator" or user_role == "manager" or user_role == "employee" %}
-                                <a href="{% url 'fleet:list' %}"
-                                   class="{% if current_namespace == 'fleet' and 'tariff' not in request.resolver_match.url_name %}nav-current{% endif %}"
-                                   {% if current_namespace == 'fleet' and 'tariff' not in request.resolver_match.url_name %}aria-current="page"{% endif %}>Автопарк</a>
-                                <a href="{% url 'fleet:tariff_list' %}"
-                                   class="{% if current_namespace == 'fleet' and 'tariff' in current_url %}nav-current{% endif %}"
-                                   {% if current_namespace == 'fleet' and 'tariff' in current_url %}aria-current="page"{% endif %}>Тарифы</a>
-                                <a href="{% url 'imports:upload' %}"
-                                   class="{% if current_namespace == 'imports' %}nav-current{% endif %}"
-                                   {% if current_namespace == 'imports' %}aria-current="page"{% endif %}>Импорт данных</a>
-                            {% endif %}
-                            {% if user_role == "administrator" or user_role == "manager" %}
-                                <a href="{% url 'analytics:dashboard' %}"
-                                   class="{% if current_namespace == 'analytics' %}nav-current{% endif %}"
-                                   {% if current_namespace == 'analytics' %}aria-current="page"{% endif %}>Аналитика</a>
-                                <a href="{% url 'audit:list' %}"
-                                   class="{% if current_namespace == 'audit' %}nav-current{% endif %}"
-                                   {% if current_namespace == 'audit' %}aria-current="page"{% endif %}>Журнал</a>
-                            {% endif %}
-                        </nav>
-                        {% if request.user.is_authenticated %}
-                            {% if user_role == "administrator" or user_role == "manager" or user_role == "employee" %}
-                                <a class="nav-action{% if current_namespace == 'contracts' and current_url == 'create' %} nav-current{% endif %}"
-                                   href="{% url 'contracts:create' %}"
-                                   {% if current_namespace == 'contracts' and current_url == 'create' %}aria-current="page"{% endif %}>Новый договор</a>
-                            {% endif %}
+            {% if not request.user.is_authenticated %}
+                <nav class="auth-nav" aria-label="Вход">
+                    <a href="{% url 'accounts:login' %}" {% if current_namespace == 'accounts' and current_url == 'login' %}class="nav-current" aria-current="page"{% endif %}>Войти</a>
+                    <a href="{% url 'accounts:register' %}" {% if current_namespace == 'accounts' and current_url == 'register' %}class="nav-current" aria-current="page"{% endif %}>Регистрация</a>
+                </nav>
+            {% elif user_role == "customer" and current_url == "verification" %}
+                <nav class="auth-nav" aria-label="Регистрация">
+                    <a href="{% url 'accounts:verification' %}" aria-current="page">Проверка регистрации</a>
+                    {% include "_logout.html" %}
+                </nav>
+            {% else %}
+                <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation">
+                    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    Меню
+                </button>
+                <nav id="primary-navigation" class="primary-nav" aria-label="Основная навигация">
+                    <a href="{% url 'home' %}" {% if current_url == 'home' %}class="nav-current" aria-current="page"{% endif %}>Главная</a>
+                    <a href="{% url 'contracts:list' %}" {% if current_namespace == 'contracts' and current_url != 'create' %}class="nav-current" aria-current="page"{% endif %}>Договоры</a>
+                    {% if user_role != "customer" %}
+                        <a href="{% url 'accounts:customers' %}" {% if current_namespace == 'accounts' and current_url == 'customers' or current_namespace == 'accounts' and current_url == 'customer_detail' %}class="nav-current" aria-current="page"{% endif %}>Клиенты</a>
+                        <a href="{% url 'fleet:list' %}" {% if current_namespace == 'fleet' and 'tariff' not in request.resolver_match.url_name %}class="nav-current" aria-current="page"{% endif %}>Автопарк</a>
+                        <a href="{% url 'fleet:tariff_list' %}" {% if current_namespace == 'fleet' and 'tariff' in current_url %}class="nav-current" aria-current="page"{% endif %}>Тарифы</a>
+                        {% if user_role == "employee" %}
+                            <a href="{% url 'imports:upload' %}" {% if current_namespace == 'imports' %}class="nav-current" aria-current="page"{% endif %}>Импорт данных</a>
+                        {% else %}
+                            <details class="nav-dropdown">
+                                <summary>Ещё</summary>
+                                <div class="nav-popup">
+                                    <a href="{% url 'analytics:dashboard' %}" {% if current_namespace == 'analytics' %}class="nav-current" aria-current="page"{% endif %}>Аналитика</a>
+                                    <a href="{% url 'audit:list' %}" {% if current_namespace == 'audit' %}class="nav-current" aria-current="page"{% endif %}>Журнал</a>
+                                    <a href="{% url 'imports:upload' %}" {% if current_namespace == 'imports' %}class="nav-current" aria-current="page"{% endif %}>Импорт данных</a>
+                                    <a href="{% url 'accounts:verification_queue' %}" {% if current_namespace == 'accounts' and current_url == 'verification_queue' %}class="nav-current" aria-current="page"{% endif %}>Проверка регистраций</a>
+                                    {% if user_role == "administrator" %}
+                                        <a href="{% url 'accounts:admin_users' %}" {% if current_namespace == 'accounts' and current_url|slice:':6' == 'admin_' %}class="nav-current" aria-current="page"{% endif %}>Пользователи</a>
+                                        <a href="{% url 'backups:list' %}" {% if current_namespace == 'backups' %}class="nav-current" aria-current="page"{% endif %}>Резервные копии</a>
+                                    {% endif %}
+                                </div>
+                            </details>
                         {% endif %}
-                    </div>
-                {% endif %}
+                        <a class="nav-action{% if current_namespace == 'contracts' and current_url == 'create' %} nav-current{% endif %}"
+                           href="{% url 'contracts:create' %}"
+                           {% if current_namespace == 'contracts' and current_url == 'create' %}aria-current="page"{% endif %}>Новый договор</a>
+                    {% endif %}
+                </nav>
+                <nav class="account-nav" aria-label="Профиль и уведомления">
+                    <a class="inbox" href="{% url 'notifications:list' %}" title="Уведомления"
+                       aria-label="Уведомления{% if unread_notifications_count %}, непрочитанных {{ unread_notifications_count }}{% endif %}"
+                       {% if current_namespace == 'notifications' %}aria-current="page"{% endif %}>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                            <path d="M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7M10 20q2 2 4 0"/>
+                        </svg>
+                        {% if unread_notifications_count %}<span class="notification-count">{{ unread_notifications_count }}</span>{% endif %}
+                    </a>
+                    <details class="nav-dropdown">
+                        <summary aria-label="Меню профиля">
+                            <span class="avatar">{{ request.user.first_name|default:request.user.username|first|upper }}</span>
+                            <span class="account-name">{{ request.user.first_name|default:request.user.username }}</span>
+                        </summary>
+                        <div class="nav-popup">
+                            <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                            <small>{% if request.user.is_superuser %}Администратор{% else %}{{ request.user.profile.get_role_display }}{% endif %}</small>
+                            <a href="{% url 'accounts:profile' %}" {% if current_namespace == 'accounts' and current_url == 'profile' or current_namespace == 'accounts' and current_url == 'password' %}class="nav-current" aria-current="page"{% endif %}>Профиль</a>
+                            {% include "_logout.html" %}
+                        </div>
+                    </details>
+                </nav>
+            {% endif %}
             {% endwith %}
         </div>
     </header>
@@ -130,16 +109,40 @@
                 ".mobile-filter-disclosure",
             );
             const tableWrappers = document.querySelectorAll(".table-wrap");
-            const activeNavigationItem = siteHeader.querySelector(
-                '[aria-current="page"]',
-            );
-            const currentPageLabel =
-                mobileMenuToggle.querySelector(".mobile-current-page");
-
+            const menus = siteHeader.querySelectorAll("details");
+            const closeMenus = (except) => {
+                menus.forEach(menu => {
+                    if (menu !== except) menu.open = false;
+                });
+            };
             const closeMobileNavigation = () => {
                 siteHeader.classList.remove("mobile-navigation-open");
-                mobileMenuToggle.setAttribute("aria-expanded", "false");
+                mobileMenuToggle?.setAttribute("aria-expanded", "false");
+                closeMenus();
             };
+            document.addEventListener("click", event => {
+                if (!siteHeader.contains(event.target)) closeMobileNavigation();
+                else if (event.target.closest(".account-nav")) {
+                    siteHeader.classList.remove("mobile-navigation-open");
+                    mobileMenuToggle?.setAttribute("aria-expanded", "false");
+                    closeMenus(event.target.closest("details"));
+                } else closeMenus(event.target.closest("details"));
+            });
+            document.addEventListener("focusin", event => {
+                if (!siteHeader.contains(event.target)) closeMobileNavigation();
+                else closeMenus(event.target.closest("details"));
+            });
+            siteHeader.addEventListener("keydown", event => {
+                if (event.key !== "Escape") return;
+                const openMenu = siteHeader.querySelector("details[open]");
+                if (openMenu) {
+                    openMenu.open = false;
+                    openMenu.querySelector("summary").focus();
+                } else if (siteHeader.classList.contains("mobile-navigation-open")) {
+                    closeMobileNavigation();
+                    mobileMenuToggle.focus();
+                }
+            });
 
             const updateTableScrollability = () => {
                 tableWrappers.forEach((wrapper) => {
@@ -162,52 +165,22 @@
                 });
             };
 
-            if (activeNavigationItem) {
-                const activeLabel = activeNavigationItem.cloneNode(true);
-                activeLabel.querySelector(".notification-count")?.remove();
-                currentPageLabel.textContent = activeLabel.textContent.trim();
-            }
-
             const synchronizeMobileNavigation = () => {
-                if (!mobileNavigation.matches) {
-                    closeMobileNavigation();
-                }
-                filterDisclosures.forEach((disclosure) => {
-                    disclosure.open = !mobileNavigation.matches;
+                closeMobileNavigation();
+                filterDisclosures.forEach(disclosure => {
+                    disclosure.open = !mobileNavigation.matches || !!disclosure.querySelector(".field-invalid");
                 });
                 updateTableScrollability();
             };
-
-            mobileMenuToggle.addEventListener("click", () => {
-                const isExpanded =
-                    mobileMenuToggle.getAttribute("aria-expanded") === "true";
-                mobileMenuToggle.setAttribute("aria-expanded", String(!isExpanded));
-                siteHeader.classList.toggle("mobile-navigation-open", !isExpanded);
+            mobileMenuToggle?.addEventListener("click", () => {
+                const open = siteHeader.classList.toggle("mobile-navigation-open");
+                mobileMenuToggle.setAttribute("aria-expanded", String(open));
             });
-            mobileNavigation.addEventListener(
-                "change",
-                synchronizeMobileNavigation,
-            );
-            siteHeader
-                .querySelectorAll("#account-navigation a, #primary-navigation a")
-                .forEach((link) => {
-                    link.addEventListener("click", closeMobileNavigation);
-                });
+            window.matchMedia("(max-width: 1024px)").addEventListener("change", closeMobileNavigation);
+            mobileNavigation.addEventListener("change", synchronizeMobileNavigation);
             window.addEventListener("resize", updateTableScrollability);
-            window.addEventListener("pageshow", () => {
-                closeMobileNavigation();
-                synchronizeMobileNavigation();
-            });
+            window.addEventListener("pageshow", closeMobileNavigation);
             synchronizeMobileNavigation();
-            siteHeader.addEventListener("keydown", (event) => {
-                if (
-                    event.key === "Escape" &&
-                    mobileMenuToggle.getAttribute("aria-expanded") === "true"
-                ) {
-                    closeMobileNavigation();
-                    mobileMenuToggle.focus();
-                }
-            });
         })();
     </script>
 </body>
